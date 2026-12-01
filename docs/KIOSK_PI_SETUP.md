@@ -636,8 +636,10 @@ folder.
 
 The card image only holds the database as it was the day it was taken. Between images, a timer
 snapshots it every hour (`scripts/backup_db.sh`, SQLite's online backup, so it is safe while the
-app is writing) and copies each snapshot off the kiosk. Without the off-kiosk copy a dead card
-takes the snapshots with it, so do the remote steps too.
+app is writing) and copies the snapshots off the kiosk. The card keeps the newest `BACKUP_KEEP`
+(48, two days); the other machine keeps every one, since the copy never deletes there. A run whose
+copy fails (network down) is caught up by the next one that succeeds. Without the off-kiosk copy a
+dead card takes the snapshots with it, so do the remote steps too.
 
 1. On the machine that will hold the copies, make the folder, e.g. `/srv/ssp-backups/kiosk1/`.
 2. On the kiosk, as `group-c`, install rsync and make a key with no passphrase, then authorise it
@@ -651,7 +653,8 @@ takes the snapshots with it, so do the remote steps too.
    ```
 
 3. In `.env` set `BACKUP_REMOTE=user@host:/srv/ssp-backups/kiosk1/` (and optionally `BACKUP_DIR`,
-   `BACKUP_KEEP`; see `.env.example`).
+   `BACKUP_KEEP`; see `.env.example`). The script reads these from `.env` itself, so a run by
+   hand (`scripts/backup_db.sh`) uses the same settings as the timer.
 4. Install the timer. It runs one backup straight away:
 
    ```bash
@@ -661,8 +664,20 @@ takes the snapshots with it, so do the remote steps too.
 5. Check: `journalctl -u ssp-db-backup` shows `Wrote ...` and `Copied to ...`, the file is on the
    other machine, and `systemctl list-timers ssp-db-backup.timer` shows the next run.
 
-Restore: stop the kiosk app, `gunzip -c ssp_database-<stamp>.db.gz > SSP/database/ssp_database.db`
-(also delete any `ssp_database.db-wal` / `-shm` beside it), start the app. Anything since the
-snapshot is lost, up to an hour of transactions. The backup does not include `.env`; that still
+Restore, from the repo root:
+
+```bash
+systemctl --user stop ssp-kiosk
+sudo systemctl stop ssp-db-backup.timer ssp-admin-dashboard   # the dashboard keeps the DB open
+gunzip -c ssp_database-<stamp>.db.gz > /tmp/restore.db
+sqlite3 /tmp/restore.db "PRAGMA integrity_check"             # must print: ok
+rm -f SSP/database/ssp_database.db-wal SSP/database/ssp_database.db-shm
+mv /tmp/restore.db SSP/database/ssp_database.db
+sudo systemctl start ssp-admin-dashboard ssp-db-backup.timer
+systemctl --user start ssp-kiosk
+```
+
+(Skip `ssp-admin-dashboard` if its service isn't installed.) Anything since the snapshot is lost,
+up to an hour of transactions. The backup does not include `.env`; that still
 comes from the card image. A failed backup shows only in `journalctl`, so look at it when you
 visit. Uninstall with `scripts/install_backup_timer.sh --uninstall`.
