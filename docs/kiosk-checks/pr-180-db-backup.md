@@ -89,11 +89,12 @@ ls ~/.ssh/id_ed25519 2>/dev/null && echo "KEY EXISTS"
 ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519      # only if there was no key
 cp ~/.ssh/authorized_keys ~/.ssh/authorized_keys.before-pr180 2>/dev/null || true
 cat ~/.ssh/id_ed25519.pub >> ~/.ssh/authorized_keys
+ssh group-c@localhost true          # first time: answer "yes" to "continue connecting?"
 ssh -o BatchMode=yes group-c@localhost true && echo SSH-OK
 ```
 
-- [ ] Prints `SSH-OK` with no password prompt. (If it asks "Are you sure you want to continue
-      connecting", answer `yes` once, then run the line again.)
+- [ ] The last line prints `SSH-OK` with no password prompt. (`BatchMode` never asks, so
+      without the line before it an unknown host fails with `Host key verification failed`.)
 
 ```bash
 mkdir -p ~/pr180-remote
@@ -101,8 +102,9 @@ BACKUP_DIR=~/pr180-test BACKUP_REMOTE=group-c@localhost:/home/group-c/pr180-remo
 ls -l ~/pr180-test ~/pr180-remote
 ```
 
-- [ ] Prints `Copied to group-c@localhost:/home/group-c/pr180-remote/`.
-- [ ] `~/pr180-remote` has the same files as `~/pr180-test` (two now).
+- [ ] Prints `Copied to group-c@localhost:/home/group-c/pr180-remote/`. **Don't go on to step 4
+      without this line**: an SSH or rsync error here means the copy didn't happen.
+- [ ] `~/pr180-remote` has the same files as `~/pr180-test`.
 
 ## 4. A failed copy is caught up by the next run
 
@@ -111,14 +113,15 @@ BACKUP_DIR=~/pr180-test BACKUP_REMOTE=nohost.invalid:/x/ scripts/backup_db.sh; e
 ls ~/pr180-test | wc -l; ls ~/pr180-remote | wc -l
 ```
 
-- [ ] An SSH/rsync error and a non-zero `exit=`. `pr180-test` has 3 files, `pr180-remote` 2.
+- [ ] An SSH/rsync error and a non-zero `exit=`. `pr180-test` has one file more than
+      `pr180-remote`.
 
 ```bash
 BACKUP_DIR=~/pr180-test BACKUP_REMOTE=group-c@localhost:/home/group-c/pr180-remote/ scripts/backup_db.sh
 ls ~/pr180-test | wc -l; ls ~/pr180-remote | wc -l
 ```
 
-- [ ] Both have 4 files: the one the failed run missed went across too.
+- [ ] Both have the same number of files: the one the failed run missed went across too.
 
 Pruning (keep only the newest N on the card, the remote keeps all):
 
