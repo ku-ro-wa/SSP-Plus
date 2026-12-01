@@ -168,6 +168,8 @@ Kiosk Admin shows — `describe_reader_status`: "Connected"/"Not connected"/"Not
 `DatabaseThreadManager.update_setting` (the QR write fires on the reader thread); a failed write is
 logged and never disturbs the kiosk.
 
+On the kiosk an hourly systemd timer (`ssp-db-backup.timer`, installed by `scripts/install_backup_timer.sh`) runs `scripts/backup_db.sh`: an online-backup snapshot, gzipped, newest `BACKUP_KEEP` kept in `BACKUP_DIR`, all of them rsynced to `BACKUP_REMOTE` if set (settings read from `.env` by the script itself). Restore steps: `docs/KIOSK_PI_SETUP.md`, "Database backups".
+
 All DB access goes through `DatabaseManager` (`database/db_manager.py`). Writes triggered from non-main threads must go through `DatabaseThreadManager` (`db_threader`) to avoid SQLite's same-thread restriction.
 
 ### Admin Dashboard (`SSP/admin_dashboard/`)
