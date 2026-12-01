@@ -15,7 +15,7 @@ was written while rebuilding on a new card, so the next rebuild needs only the r
 | 13. QR reader | **In progress**: reads over serial and `QR_READER_PORT` set, 2026-10-20. udev keyboard rule done 2026-11-24. Settings barcodes and the issue #38 checks not done |
 | 14. Start at boot (systemd) | Kiosk app done 2026-11-10 (`scripts/install_kiosk_service.sh`; start, restart after a kill and reboot checked). Admin Dashboard service not done |
 | 15. Tailscale | **Not done yet**: planned in ADR-0005, not set up |
-| 16–17. Checks and backup image | Baseline image taken 2026-10-15, before steps 8 and 13–15 |
+| 16–17. Checks and backup image | Baseline image taken 2026-10-15, before steps 8 and 13–15. Hourly database backup timer written, not yet installed on the Pi |
 
 Steps marked **not done yet** describe the plan and haven't been checked on the Pi. Whoever does
 them should fix anything that turns out wrong and update this table.
@@ -631,3 +631,38 @@ gunzip -c ssp-kiosk-<date>.img.gz | sudo dd of=/dev/rdiskN bs=4m status=progress
 card model or a larger one: another brand's "64 GB" may be a few MB smaller, and the restore then
 fails near the end. Images contain `.env`, so store them privately, never in the repo or a shared
 folder.
+
+### Database backups (not done yet)
+
+The card image only holds the database as it was the day it was taken. Between images, a timer
+snapshots it every hour (`scripts/backup_db.sh`, SQLite's online backup, so it is safe while the
+app is writing) and copies each snapshot off the kiosk. Without the off-kiosk copy a dead card
+takes the snapshots with it, so do the remote steps too.
+
+1. On the machine that will hold the copies, make the folder, e.g. `/srv/ssp-backups/kiosk1/`.
+2. On the kiosk, as `group-c`, install rsync and make a key with no passphrase, then authorise it
+   on that machine (reachable over Tailscale once step 15 is done):
+
+   ```bash
+   sudo apt install -y rsync
+   ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
+   ssh-copy-id user@host
+   ssh -o BatchMode=yes user@host true     # must succeed without a prompt
+   ```
+
+3. In `.env` set `BACKUP_REMOTE=user@host:/srv/ssp-backups/kiosk1/` (and optionally `BACKUP_DIR`,
+   `BACKUP_KEEP`; see `.env.example`).
+4. Install the timer. It runs one backup straight away:
+
+   ```bash
+   scripts/install_backup_timer.sh
+   ```
+
+5. Check: `journalctl -u ssp-db-backup` shows `Wrote ...` and `Copied to ...`, the file is on the
+   other machine, and `systemctl list-timers ssp-db-backup.timer` shows the next run.
+
+Restore: stop the kiosk app, `gunzip -c ssp_database-<stamp>.db.gz > SSP/database/ssp_database.db`
+(also delete any `ssp_database.db-wal` / `-shm` beside it), start the app. Anything since the
+snapshot is lost, up to an hour of transactions. The backup does not include `.env`; that still
+comes from the card image. A failed backup shows only in `journalctl`, so look at it when you
+visit. Uninstall with `scripts/install_backup_timer.sh --uninstall`.

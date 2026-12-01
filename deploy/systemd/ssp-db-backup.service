@@ -1,0 +1,16 @@
+# Database snapshot, run by ssp-db-backup.timer. Installed by
+# scripts/install_backup_timer.sh, which fills in @USER@ and @REPO@.
+# Settings (BACKUP_DIR, BACKUP_KEEP, BACKUP_REMOTE) are read from the repo's .env.
+# Logs: journalctl -u ssp-db-backup
+[Unit]
+Description=SSP database backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@REPO@
+EnvironmentFile=-@REPO@/.env
+ExecStart=@REPO@/scripts/backup_db.sh
+Nice=10
+IOSchedulingClass=idle

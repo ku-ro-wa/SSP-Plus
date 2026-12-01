@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly SSP database backup
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=300
+# Run once after boot if an hour was missed (the kiosk may be off overnight).
+Persistent=true
+
+[Install]
+WantedBy=timers.target
