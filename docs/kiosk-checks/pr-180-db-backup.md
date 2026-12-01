@@ -130,7 +130,8 @@ BACKUP_DIR=~/pr180-test BACKUP_KEEP=2 BACKUP_REMOTE=group-c@localhost:/home/grou
 ls ~/pr180-test | wc -l; ls ~/pr180-remote | wc -l
 ```
 
-- [ ] `pr180-test` has 2 files, `pr180-remote` 5.
+- [ ] `pr180-test` has 2 files; `pr180-remote` has one more than before (the remote keeps
+      everything).
 
 Bad setting:
 
