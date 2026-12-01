@@ -250,7 +250,7 @@ def test_file_printed_always_reaches_the_main_thread_before_the_outcome(qapp, mo
     for run in range(60):
         fail_at = run % (n + 1)   # 0 = no failure
         log.clear()
-        monkeypatch.setattr(pm, 'PrinterThread', lambda items, printer_name, f=fail_at: SimulatedThread(n, f))
+        monkeypatch.setattr(pm, 'PrinterThread', lambda items, printer_name, progress=None, f=fail_at: SimulatedThread(n, f))
         manager.print_items([PrintItem({'path': source}, [1])])
         thread = manager.print_thread
         thread.wait(5000)

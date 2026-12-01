@@ -10,6 +10,9 @@ and the change still owed, without a trace. Now each payment has a
   gets its payment_ref, just before the Applied Vouchers are taken off);
 - `coin_out()` after each change coin the hopper sensor sees, from the
   dispense thread;
+- `print_started()` just before the first print job is sent, and
+  `sheets_seen()` as sheets come out, from the printer thread (issue #182,
+  managers/print_progress.py);
 - deleted when the print outcome is recorded (`finish()`, from print_refund),
   or with the cancelled transaction when Carried Credit becomes a Voucher
   (`delete_entry()` inside that transaction).
@@ -91,6 +94,24 @@ class PaymentJournal:
             f"UPDATE pending_payments SET {column} = {column} + 1, updated_at = ? WHERE journal_id = ?",
             (self._now(), journal_id))
 
+    def print_started(self, payment_ref, plan, count_start):
+        """The job's sheets in printing order and the printer's page count (None
+        if it couldn't be read) just before the first job is sent."""
+        if not payment_ref:
+            return False
+        return self._write(
+            "UPDATE pending_payments SET print_plan = ?, printer_count_start = ?, sheets_seen = ?, "
+            "updated_at = ? WHERE payment_ref = ?",
+            (json.dumps(plan), count_start, 0 if count_start is not None else None, self._now(), payment_ref))
+
+    def sheets_seen(self, payment_ref, sheets):
+        """Sheets out so far, by the printer's count."""
+        if not payment_ref:
+            return False
+        return self._write(
+            "UPDATE pending_payments SET sheets_seen = ?, updated_at = ? WHERE payment_ref = ?",
+            (int(sheets), self._now(), payment_ref))
+
     def delete(self, journal_id):
         """The payment ended with nothing owed and nothing recorded (no cash went in)."""
         if not journal_id:
@@ -120,6 +141,17 @@ def finish(db, payment_ref):
         return False
 
 
+def decode_plan(text):
+    """A saved print plan as a list, or None (none saved, or unreadable)."""
+    if not text:
+        return None
+    try:
+        plan = json.loads(text)
+    except (ValueError, TypeError):
+        return None
+    return plan if isinstance(plan, list) and plan else None
+
+
 def read_entries(conn):
     """Every journal row, oldest first, as plain dicts with cash_received and
     summary decoded."""
@@ -137,5 +169,6 @@ def read_entries(conn):
             entry['summary'] = json.loads(entry['summary']) if entry['summary'] else None
         except (ValueError, TypeError):
             entry['summary'] = None
+        entry['print_plan'] = decode_plan(entry.get('print_plan'))
         entries.append(entry)
     return entries

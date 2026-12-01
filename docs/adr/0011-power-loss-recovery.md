@@ -1,6 +1,6 @@
 # Power loss mid-payment: record what's owed, an operator releases it
 
-_Status: accepted; implemented in issue #156, not yet tried on kiosk hardware. Builds on ADR 0003 (Vouchers) and ADR 0012 (abandoned payments)._
+_Status: accepted; implemented in issue #156, amended by #181 and #182 (pages printed), not yet tried on kiosk hardware. Builds on ADR 0003 (Vouchers) and ADR 0012 (abandoned payments)._
 
 A payment exists only in memory until `PaymentModel.settle_transaction()` logs it as `paid`,
 which happens after change is dispensed. If power is cut before that, the cash inserted, any
@@ -57,6 +57,38 @@ refunds in cash, once they're satisfied the person asking is the customer who pa
   `printed` is owed (the whole `total_cost` for a row without file rows), as with
   `partly_printed` (ADR 0010). CUPS may already have printed a job before the app starts and
   cancels it; the operator's check covers that.
+
+  _Amended (issues #181, #182):_ CUPS was seen to resend a cut-off job from page 1 once the
+  printer came back, before the app had started, so a boot service
+  (`deploy/systemd/ssp-cancel-stale-print-jobs.service`) cancels every job as soon as CUPS is up
+  and before `ipp-usb` connects the printer; the app's own cancel stays as a backstop. And a
+  cut mid-file no longer owes the whole file: see **Pages printed** below.
+
+- **Pages printed (issue #182).** Owing every unprinted *file* meant a customer who cut the
+  power on page 14 of 15 was owed all 15. The printer keeps its own lifetime page count
+  (`TotalImpressions` in HP's `/DevMgmt/ProductUsageDyn.xml` on the `ipp-usb` address,
+  `managers/printer_counter.py`), which on the kiosk goes up by one as each finished sheet comes
+  out, doesn't count a sheet half printed when the power goes, and survives a power cut. Just
+  before the first job is sent, the printer thread saves in the journal the job's **print plan**
+  (every sheet in the order it comes out: items last first, pages last first, copies collated,
+  each with its price) and the printer's count; on each status check it saves the sheets out so
+  far (`managers/print_progress.py`). Sheets printed N means the plan's first N came out; owed is
+  the price of the rest.
+
+  Recovery at startup doesn't ask the printer: after a power cut it took about 30 s or more to
+  answer, likely after the app started. It owes what the last saved progress (or the files
+  marked printed) leaves, which is never less than the truth, and leaves the row
+  `count_pending`. The printer's count is read when an operator looks (Kiosk Admin's Owed
+  payments, `/kiosk`) and, at the latest, just before the next print job, which settles every
+  waiting row either way so a new job's sheets never count as the old one's. A count showing
+  every sheet out settles the row with nothing owed (`settled_how = 'printed'`). The operator
+  sees which pages came out ("3 of 10 sheets came out (file 1: pages 10, 9, 8)") and how that
+  was known, to check against what the customer holds; the amount stays their call.
+
+  Splitting each job into one-page CUPS jobs was considered and rejected: a job leaving the
+  queue only means the printer took the data, not that the sheet came out, so it wouldn't count
+  pages exactly either, and it's slower, needs collation done by hand, and changes the whole
+  printer thread.
 
 - **Recovery is one transaction and converges.** `recover_interrupted_payments()`
   (`managers/payment_recovery.py`) runs in `main()` after `init_db()`, after stopping the hopper

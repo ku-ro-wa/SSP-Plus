@@ -257,6 +257,18 @@ jobs with `cancel -a HP_Smart_Tank`.
 `HP_Smart_Tank` is only the queue's name, chosen when it was made. It says nothing about which
 printer is attached.
 
+**Cancel leftover jobs at boot (#181).** After a power cut CUPS sends an unfinished job again
+from page 1 once the printer is back, which would reprint a job the customer is being refunded
+for. Install the boot service that cancels every job before the printer connects:
+
+```bash
+cd ~/SSP-Plus && scripts/install_print_cleanup_service.sh
+```
+
+After the next reboot, `journalctl -b -u ssp-cancel-stale-print-jobs` shows it ran (and lists any
+job it cancelled). The app reads the printer's page count from
+`http://localhost:60000/DevMgmt/ProductUsageDyn.xml` (#182); `curl` it to check the printer answers.
+
 ### Scanner
 
 The printer's flatbed scanner goes through the same `ipp-usb` connection. The app runs

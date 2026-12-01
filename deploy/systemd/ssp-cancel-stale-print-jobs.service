@@ -1,0 +1,30 @@
+# Cancel print jobs left over from before a restart (issue #181). Installed by
+# scripts/install_print_cleanup_service.sh as
+# /etc/systemd/system/ssp-cancel-stale-print-jobs.service.
+#
+# CUPS keeps an unfinished job across a power cut and sends it again from page 1
+# once the printer is back (seen on the kiosk, 2026-12-01). The customer's
+# payment is then an Interrupted Payment owed back to them (ADR 0011), so the
+# reprint would be free. Every kiosk print comes from the app, so a job from
+# before a restart never needs to resume. The app also cancels at startup
+# (managers/payment_recovery.py), but only once the desktop is up, which can be
+# after CUPS has resent the job.
+#
+# Runs once, as soon as CUPS is up and before ipp-usb (the printer's USB-to-IPP
+# bridge, without which CUPS can't reach the printer).
+# Logs: journalctl -b -u ssp-cancel-stale-print-jobs
+[Unit]
+Description=SSP kiosk: cancel print jobs left from before the restart
+After=cups.socket cups.service
+Wants=cups.service
+Before=ipp-usb.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# List what's being cancelled, for the journal (a failure here doesn't stop the cancel).
+ExecStartPre=-/usr/bin/lpstat -o
+ExecStart=/usr/bin/cancel -a
+
+[Install]
+WantedBy=multi-user.target

@@ -78,6 +78,21 @@ def ensure_payment_recovery_tables(conn):
         alerted_at DATETIME
     )
     ''')
+    # Pages printed before a cut (issue #182): the job's sheets in the order they
+    # come out, the printer's own page count when it started, and the sheets
+    # seen printed so far (managers/print_progress.py).
+    cursor = conn.cursor()
+    cursor.row_factory = None  # DatabaseManager's connection returns dicts; the PRAGMA check indexes
+    for table in ('pending_payments', 'interrupted_payments'):
+        _add_column_if_missing(cursor, table, 'print_plan', 'TEXT')
+        _add_column_if_missing(cursor, table, 'printer_count_start', 'INTEGER')
+        _add_column_if_missing(cursor, table, 'sheets_seen', 'INTEGER')
+    # What the amount owed is based on: 'printer' (its page count), 'progress'
+    # (the sheets seen while printing, or the files marked printed), or NULL
+    # (whole files, as before). count_pending: the printer hasn't been asked yet.
+    _add_column_if_missing(cursor, 'interrupted_payments', 'sheets_printed', 'INTEGER')
+    _add_column_if_missing(cursor, 'interrupted_payments', 'sheets_from', 'TEXT')
+    _add_column_if_missing(cursor, 'interrupted_payments', 'count_pending', 'INTEGER NOT NULL DEFAULT 0')
     conn.commit()
 
 
@@ -142,14 +157,16 @@ def migrate_transaction_files(conn):
         return
 
 
+def default_db_path():
+    """The kiosk's database file, next to this module (whatever the CWD)."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ssp_database.db')
+
+
 def init_db(db_path=None):
     """Initialize the database and create tables if they don't exist"""
     if db_path is None:
-        # Get absolute path to database directory
-        base_dir = os.path.dirname(os.path.dirname(__file__))
-        db_dir = os.path.join(base_dir, 'database')
-        db_path = os.path.join(db_dir, 'ssp_database.db')
-        os.makedirs(db_dir, exist_ok=True)
+        db_path = default_db_path()
+        os.makedirs(os.path.dirname(db_path), exist_ok=True)
 
     print(f"Database path: {db_path}")
 

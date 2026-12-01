@@ -1,0 +1,133 @@
+"""
+How far a print got, for a power cut in the middle of it (issue #182).
+
+Before this, an Interrupted Payment cut off while printing owed the cost of
+every file not marked printed, so a cut on page 14 of a 15-page file owed the
+whole file. Now the payment journal also holds:
+
+- the **print plan**: every sheet of the job in the order it comes out of the
+  printer, as `[position, page, price]` (items last first, each item's pages
+  last first, copies collated; managers/printer_thread.py);
+- the printer's own page count when the job started (managers/printer_counter.py);
+- the sheets seen printed so far, saved on each of the printer thread's status
+  checks.
+
+Sheets printed N means the plan's first N sheets came out; what's owed is the
+price of the rest. Recovery (managers/payment_recovery.py) uses the printer's
+count when it can read it, else the last progress saved.
+"""
+
+
+def page_prices(item):
+    """Price of one sheet of each selected page of a PrintItem. Color analysis
+    prices pages one by one; when that doesn't add up to the item's cost, every
+    sheet costs the same share of it."""
+    pages = sorted(item.pages)
+    if not pages or not item.copies:
+        return {}
+    page_analysis = (item.analysis or {}).get('page_analysis') or {}
+    prices = {}
+    for page in pages:
+        found = page_analysis.get(page) or page_analysis.get(str(page))
+        if not found or 'final_price' not in found:
+            prices = None
+            break
+        prices[page] = float(found['final_price'])
+    if prices is not None and abs(sum(prices.values()) * item.copies - float(item.cost or 0)) < 0.005:
+        return prices
+    share = float(item.cost or 0) / (len(pages) * item.copies)
+    return {page: share for page in pages}
+
+
+def print_plan(items):
+    """Every sheet of the job in the order the printer puts it out:
+    [[position, page, price], ...] (positions are 1-based print order)."""
+    items = list(items)
+    plan = []
+    for position in range(len(items), 0, -1):
+        item = items[position - 1]
+        prices = page_prices(item)
+        for _ in range(item.copies):
+            for page in sorted(item.pages, reverse=True):
+                plan.append([position, page, round(prices[page], 4)])
+    return plan
+
+
+def sheets_of_printed_files(plan, printed_positions):
+    """Sheets of the files already marked printed. Files go out last first,
+    so these are the plan's first sheets."""
+    count = 0
+    for position, _page, _price in plan:
+        if position not in printed_positions:
+            break
+        count += 1
+    return count
+
+
+def owed_for(plan, sheets_printed):
+    """The price of the sheets that didn't come out, in whole pesos."""
+    sheets_printed = max(0, min(int(sheets_printed or 0), len(plan)))
+    return int(round(sum(price for _pos, _page, price in plan[sheets_printed:])))
+
+
+def describe_printed(plan, sheets_printed):
+    """'3 of 10 sheets came out (file 1: pages 10, 9, 8)', for the operator to
+    check against what the customer holds."""
+    sheets_printed = max(0, min(int(sheets_printed or 0), len(plan)))
+    text = f"{sheets_printed} of {len(plan)} sheets came out"
+    if not sheets_printed:
+        return text
+    by_file = {}
+    for position, page, _price in plan[:sheets_printed]:
+        by_file.setdefault(position, []).append(str(page))
+    parts = []
+    for position, pages in by_file.items():
+        shown = ", ".join(pages[:12]) + (", ..." if len(pages) > 12 else "")
+        parts.append(f"file {position}: pages {shown}")
+    return f"{text} ({'; '.join(parts)})"
+
+
+class PrintProgress:
+    """The printer thread's link to the payment journal for one job. Every
+    method is safe to call without a payment_ref or a readable printer, and
+    never raises: printing goes on whatever happens here."""
+
+    def __init__(self, journal, payment_ref, read_count, settle_pending=None):
+        self.journal = journal
+        self.payment_ref = payment_ref
+        self.read_count = read_count
+        self.settle_pending = settle_pending   # payment_recovery.apply_printer_count_before_print
+        self.plan = []
+        self.start = None
+        self.seen = None
+
+    def started(self, items):
+        """Just before the first job is sent: save the plan and the printer's count."""
+        try:
+            count = self.read_count()
+            if self.settle_pending:
+                # Any earlier cut's count must be taken before this job adds to it.
+                self.settle_pending(count)
+            if not self.payment_ref or self.journal is None:
+                return
+            self.plan = print_plan(items)
+            self.start = count
+            self.seen = 0 if count is not None else None
+            self.journal.print_started(self.payment_ref, self.plan, count)
+        except Exception as e:
+            print(f"WARNING: could not save the print's starting page count: {e}")
+
+    def poll(self):
+        """On each status check: save the sheets out so far when it changed."""
+        if self.start is None or self.journal is None:
+            return
+        try:
+            count = self.read_count()
+            if count is None:
+                return
+            seen = max(0, min(count - self.start, len(self.plan)))
+            if seen != self.seen:
+                self.seen = seen
+                self.journal.sheets_seen(self.payment_ref, seen)
+        except Exception as e:
+            print(f"WARNING: could not save the print's progress: {e}")

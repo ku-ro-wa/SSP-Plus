@@ -47,11 +47,14 @@ class PrinterThread(QThread):
     print_waiting = pyqtSignal()
     paper_empty = pyqtSignal()  # the printer itself says the tray is empty (sent just before print_failed)
 
-    def __init__(self, items, printer_name):
+    def __init__(self, items, printer_name, progress=None):
         super().__init__()
         self.items = list(items)
         self.printer_name = printer_name
         self.temp_pdfs = {}     # position -> temp PDF path, until printed or cleaned up
+        # managers/print_progress.PrintProgress: the printer's page count in the
+        # payment journal, for a power cut mid-print (#182). None: not tracked.
+        self.progress = progress
 
     def run(self):
         sim_mode = os.getenv('SIM_MODE', 'false').lower() in ('true', '1', 'yes')
@@ -76,6 +79,9 @@ class PrinterThread(QThread):
             self._cleanup_pending()
             self.print_failed.emit(f"Failed to create temporary PDF: {e}")
             return
+
+        if self.progress is not None and not sim_mode:
+            self.progress.started(self.items)
 
         try:
             for position in range(total, 0, -1):
@@ -267,6 +273,8 @@ class PrinterThread(QThread):
                             return False
 
                 cups_job_still_active = self._check_cups_job_status(job_id)
+                if self.progress is not None:
+                    self.progress.poll()
 
                 if tray_empty:
                     if tray_empty_since is None:

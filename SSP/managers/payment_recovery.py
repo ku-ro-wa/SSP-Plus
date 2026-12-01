@@ -16,8 +16,10 @@ last run stopped:
 - the payment has a transactions row that isn't `paid`: its outcome was
   recorded; only the journal row was left. Nothing is owed.
 - it has a `paid` row: it was settled (cash counted, change out) and the print
-  was cut off. Owed: the cost of the files not marked printed (the whole cost
-  if it has no file rows). The row becomes `interrupted`.
+  was cut off. Owed: the price of the sheets that didn't come out, when the
+  journal has the job's print plan (issue #182, managers/print_progress.py);
+  else the cost of the files not marked printed (the whole cost if it has no
+  file rows). The row becomes `interrupted`.
 - it has no row: the cut came while paying or dispensing. Owed: the cash put in
   plus the Voucher value Applied under its payment_ref, less the change coins
   counted out. An `interrupted` row is logged and the cash inventory adjusted.
@@ -27,13 +29,25 @@ the transaction row, the inventory and the journal row's deletion), so a cut
 during recovery leaves all of it or none of it. The operator alert (error_log
 row and SMS) goes after the commit, marked by alerted_at; a cut between the two
 sends it twice at most.
+
+Sheets printed before a cut (issue #182). Startup recovery uses the last count
+the printer thread saved (or the files marked printed), which is at most what
+came out, so the amount owed is never too low. The printer itself isn't asked
+at startup: after a power cut it can take a while to answer. Instead the row is
+left `count_pending`, and its printer's page count is read when an operator
+looks at it (`check_printer_counts()`, Kiosk Admin and /kiosk) or, at the
+latest, just before the next print job (`apply_printer_count_before_print()`),
+which settles it either way so the next job's sheets never count as this one's.
 """
+import json
+import sqlite3
 import subprocess
 import uuid
 from datetime import datetime
 
 from managers.admin_actions import record_action
-from managers.payment_journal import delete_entry, read_entries
+from managers.payment_journal import decode_plan, delete_entry, read_entries
+from managers.print_progress import describe_printed, owed_for, sheets_of_printed_files
 
 INTERRUPTED = 'interrupted'        # transactions.status
 STAGE_PAYMENT = 'payment'          # cut while paying or dispensing change
@@ -42,6 +56,9 @@ OWED = 'owed'
 SETTLED = 'settled'
 HOW_VOUCHER = 'voucher'
 HOW_CASH = 'cash'
+HOW_PRINTED = 'printed'            # the printer's count shows every sheet came out: nothing owed
+SHEETS_FROM_PRINTER = 'printer'    # interrupted_payments.sheets_from: the printer's page count
+SHEETS_FROM_PROGRESS = 'progress'  # the last count saved while printing, or the files marked printed
 ACTION_INTERRUPTED = 'interrupted_payment'
 
 ERROR_TYPE = "Power Loss Recovery"
@@ -77,13 +94,23 @@ def _recover_one(db, entry, now):
         delete_entry(conn, journal_id=entry['journal_id'])
         return None
 
+    plan, count_start, sheets_seen = None, None, None
+    sheets_printed, sheets_from, count_pending = None, None, 0
     if row:
         stage = STAGE_PRINTING
         files = db.get_transaction_files(ref)
         for f in files:
             if f['status'] == 'pending':
                 db.set_transaction_file_status(ref, f['position'], 'not_printed', commit=False)
-        if files:
+        plan = entry.get('print_plan')
+        if plan:
+            count_start, sheets_seen = entry.get('printer_count_start'), entry.get('sheets_seen')
+            printed_files = {f['position'] for f in files if f['status'] == 'printed'}
+            sheets_printed = max(sheets_of_printed_files(plan, printed_files), int(sheets_seen or 0))
+            sheets_from = SHEETS_FROM_PROGRESS
+            count_pending = 1 if count_start is not None else 0
+            owed = owed_for(plan, sheets_printed)
+        elif files:
             owed = int(round(sum(f['cost'] for f in files if f['status'] != 'printed')))
         else:
             owed = int(round(row['total_cost'] or 0))
@@ -133,9 +160,12 @@ def _recover_one(db, entry, now):
     conn.execute(
         """INSERT OR IGNORE INTO interrupted_payments
                (payment_ref, interrupted_at, recovered_at, stage, cash_received, voucher_applied,
-                change_dispensed, amount_owed, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (ref, entry['updated_at'], now, stage, cash, applied, dispensed, owed, OWED))
+                change_dispensed, amount_owed, status, print_plan, printer_count_start, sheets_seen,
+                sheets_printed, sheets_from, count_pending)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (ref, entry['updated_at'], now, stage, cash, applied, dispensed, owed, OWED,
+         json.dumps(plan) if plan else None, count_start, sheets_seen, sheets_printed, sheets_from,
+         count_pending))
     return {'payment_ref': ref, 'stage': stage, 'amount_owed': owed, 'interrupted_at': entry['updated_at']}
 
 
@@ -185,6 +215,123 @@ def _log_error(message):
         pass
 
 
+# ------------------------------------------------------------------ sheets printed (#182)
+
+def _rows(cursor):
+    names = [d[0] for d in cursor.description]
+    return [r if isinstance(r, dict) else dict(zip(names, r)) for r in cursor.fetchall()]
+
+
+def _pending_count_rows(conn):
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM interrupted_payments WHERE status = ? AND count_pending = 1 ORDER BY id",
+                   (OWED,))
+    return _rows(cursor)
+
+
+def _apply_count(conn, row, count, now):
+    """Owe only the sheets the printer didn't count. False if this count can't
+    be used: none read, no plan or starting count, or lower than the start (a
+    different or reset printer)."""
+    plan = decode_plan(row['print_plan'])
+    start = row['printer_count_start']
+    if count is None or not plan or start is None or count < start:
+        return False
+    sheets = min(count - start, len(plan))
+    owed = owed_for(plan, sheets)
+    if owed > 0:
+        conn.execute(
+            "UPDATE interrupted_payments SET sheets_printed = ?, sheets_from = ?, count_pending = 0, "
+            "amount_owed = ? WHERE id = ? AND status = ?",
+            (sheets, SHEETS_FROM_PRINTER, owed, row['id'], OWED))
+    else:
+        conn.execute(
+            "UPDATE interrupted_payments SET sheets_printed = ?, sheets_from = ?, count_pending = 0, "
+            "amount_owed = 0, status = ?, settled_at = ?, settled_how = ?, settled_by = ? "
+            "WHERE id = ? AND status = ?",
+            (sheets, SHEETS_FROM_PRINTER, SETTLED, now, HOW_PRINTED, 'printer count', row['id'], OWED))
+    print(f"Printer count for interrupted payment {row['payment_ref'][:8]}: "
+          f"{sheets} of {len(plan)} sheets came out, P{owed} owed")
+    return True
+
+
+def apply_printer_count(conn, count, give_up=False, now_fn=datetime.now):
+    """Settle the sheets printed of every owed Interrupted Payment still waiting
+    for the printer's count. With give_up, the ones this count can't settle
+    keep the amount from their saved progress for good. Returns how many took
+    the printer's count."""
+    rows = _pending_count_rows(conn)
+    if not rows:
+        return 0
+    done = 0
+    try:
+        for row in rows:
+            if _apply_count(conn, row, count, now_fn()):
+                done += 1
+            elif give_up:
+                conn.execute("UPDATE interrupted_payments SET count_pending = 0 WHERE id = ? AND status = ?",
+                             (row['id'], OWED))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return done
+
+
+def check_printer_counts(db, read_count=None, now_fn=datetime.now):
+    """Kiosk Admin and /kiosk, before showing what's owed: if a payment is
+    waiting for the printer's page count, ask the printer (a couple of seconds
+    at most). Nothing changes if it doesn't answer. Never raises."""
+    conn = getattr(db, 'conn', None)
+    if conn is None:
+        return 0
+    try:
+        if not _pending_count_rows(conn):
+            return 0
+        if read_count is None:
+            from managers.printer_counter import read_page_count as read_count
+        count = read_count()
+        if count is None:
+            return 0
+        return apply_printer_count(conn, count, now_fn=now_fn)
+    except Exception as e:
+        print(f"⚠️ Could not check the printer's page count: {e}")
+        return 0
+
+
+def apply_printer_count_before_print(db_path, count):
+    """The printer thread, just before sending a new job, with the count it just
+    read: the next sheets out would add to every waiting payment's count, so
+    each one is settled now, by this count or by its saved progress. Its own
+    connection (another thread). Never raises."""
+    try:
+        conn = sqlite3.connect(db_path, timeout=30)
+        try:
+            apply_printer_count(conn, count, give_up=True)
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"⚠️ Could not settle the page count of interrupted payments: {e}")
+
+
+def printed_summary(row):
+    """What came out of the printer before the cut, for the operator, or None
+    for a payment cut off before printing."""
+    if row.get('stage') != STAGE_PRINTING:
+        return None
+    plan = decode_plan(row.get('print_plan'))
+    if not plan:
+        return "Some pages may have printed: check what the customer has."
+    printed = describe_printed(plan, row.get('sheets_printed'))
+    if row.get('sheets_from') == SHEETS_FROM_PRINTER:
+        return f"Printer's page count: {printed}."
+    if row.get('count_pending'):
+        return (f"At least {printed}, by the last check while printing. The printer hasn't been "
+                f"asked yet (it may still be starting); the amount can go down once it answers.")
+    return (f"At least {printed}, by the last check while printing; the printer's count isn't "
+            f"available. More may have printed: check what the customer has.")
+
+
 def alert_message(row):
     when = row['interrupted_at']
     if isinstance(when, str):
@@ -194,7 +341,8 @@ def alert_message(row):
             when = None
     at = f" at {when.strftime('%H:%M %d %b')}" if isinstance(when, datetime) else ""
     during = "printing" if row['stage'] == STAGE_PRINTING else "a payment"
-    return (f"Kiosk lost power during {during}{at}: P{row['amount_owed']} owed to the customer. "
+    at_most = " at most" if row.get('count_pending') else ""
+    return (f"Kiosk lost power during {during}{at}: P{row['amount_owed']}{at_most} owed to the customer. "
             f"Settle it in Kiosk Admin. Ref {row['payment_ref'][:8]}")
 
 

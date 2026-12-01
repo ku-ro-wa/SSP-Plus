@@ -374,7 +374,8 @@ class ThankYouModel(QObject):
         if hasattr(main_app, 'current_print_job') and main_app.current_print_job:
             try:
                 print(f"DEBUG: Starting print job with details: {main_app.current_print_job}")
-                main_app.printer_manager.print_items(main_app.current_print_job['items'])
+                job = main_app.current_print_job
+                main_app.printer_manager.print_items(job['items'], payment_ref=job.get('payment_ref'))
                 self.print_job_started = True
                 print("DEBUG: Print job started successfully")
             except Exception as e:

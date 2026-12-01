@@ -167,7 +167,9 @@ _Avoid_: missing change, underpayment (that's the customer paying too little, th
 **Interrupted Payment**:
 A payment the kiosk lost power (or crashed) in the middle of, found in the payment journal
 on the next start and recorded with what the customer is owed: everything they put in less
-the coins that came out, or the unprinted files' cost if it had already settled. Never
+the coins that came out, or, if it had already settled, the price of the sheets the
+printer didn't put out (by its own page count, issue #182; else the last count seen while
+printing, else the unprinted files' cost). Never
 paid out by itself: an operator issues a Voucher for it in Kiosk Admin, with the customer
 present, or records a cash refund. See ADR 0011.
 _Avoid_: lost payment, crashed transaction, pending refund.
