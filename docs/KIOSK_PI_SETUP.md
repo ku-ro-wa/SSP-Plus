@@ -642,11 +642,11 @@ copy fails (network down) is caught up by the next one that succeeds. Without th
 dead card takes the snapshots with it, so do the remote steps too.
 
 1. On the machine that will hold the copies, make the folder, e.g. `/srv/ssp-backups/kiosk1/`.
-2. On the kiosk, as `group-c`, install rsync and make a key with no passphrase, then authorise it
+2. On the kiosk, as `group-c`, install rsync and sqlite3, make a key with no passphrase, then authorise it
    on that machine (reachable over Tailscale once step 15 is done):
 
    ```bash
-   sudo apt install -y rsync
+   sudo apt install -y rsync sqlite3    # sqlite3: the restore check below
    ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519
    ssh-copy-id user@host
    ssh -o BatchMode=yes user@host true     # must succeed without a prompt
