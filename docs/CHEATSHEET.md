@@ -204,10 +204,28 @@ sqlite3 $DB ".tables"
 sqlite3 $DB "select id,timestamp,error_type,error_message,resolved from error_log order by id desc limit 10;"
 sqlite3 $DB "select id,timestamp,status,total_cost,source from transactions order by id desc limit 10;"
 sqlite3 $DB "select key,value from settings;"
-cp $DB ~/ssp-backup-$(date +%F).db      # copy before any manual edit; the app is writing, so stop it for a clean copy
+scripts/backup_db.sh                    # [pi][live] snapshot now, before any manual edit (safe while the app writes; a plain cp isn't)
 ```
 
 Prefer Kiosk Admin or the Dashboard for edits; they write the `admin_actions` audit row, a raw `sqlite3` update doesn't. Printing statuses: `paid`, `completed`, `print_failed`, `partly_printed`, `digital_failed`.
+
+### Backups  [pi]
+
+An hourly timer snapshots the database to `BACKUP_DIR` (blank = `~/ssp-backups`), keeps the newest `BACKUP_KEEP`, and copies them to `BACKUP_REMOTE` if set. Settings are in `.env`; the script reads them on every run, so no reinstall after a change. Setup and restore: `docs/KIOSK_PI_SETUP.md`, "Database backups".
+
+```bash
+systemctl list-timers ssp-db-backup.timer --no-pager   # [live] last and next run
+journalctl -u ssp-db-backup -n 10 --no-pager           # [live] "Wrote ..." each hour; errors here only
+ls -lt ~/ssp-backups | head                            # [live] newest snapshots
+scripts/install_backup_timer.sh                        # install (safe to re-run)
+scripts/install_backup_timer.sh --uninstall
+```
+
+- With `BACKUP_REMOTE` blank the snapshots are on the same card as the database: a dead card takes both. Pull a copy to a laptop now and then, **run on the laptop**, not in an SSH session:
+  - Windows (PowerShell): `scp group-c@aio-spark-kiosk.local:ssp-backups/*.db.gz C:\ssp-backups\`
+  - macOS/Linux: `scp 'group-c@aio-spark-kiosk.local:ssp-backups/*.db.gz' ~/ssp-backups/` (keep the quotes; zsh otherwise says `no matches found`)
+- "BACKUP_REMOTE not set" in the log is a reminder, not a failure. A failed backup shows only in `journalctl`; nothing alerts.
+- Check a snapshot without touching the live DB: `gunzip -c <file>.db.gz > /tmp/r.db && sqlite3 /tmp/r.db "PRAGMA integrity_check"` (prints `ok`).
 
 ## 11. Crash hunting  [pi][stop]
 
