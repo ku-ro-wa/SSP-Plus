@@ -88,9 +88,10 @@ def describe_printed(plan, sheets_printed):
 
 
 class PrintProgress:
-    """The printer thread's link to the payment journal for one job. Every
-    method is safe to call without a payment_ref or a readable printer, and
-    never raises: printing goes on whatever happens here."""
+    """The printer thread's link to the payment journal for one job, and the
+    sheets-done figure the thank-you screen shows (#186). Every method is safe
+    to call without a payment_ref or a readable printer, and never raises:
+    printing goes on whatever happens here."""
 
     def __init__(self, journal, payment_ref, read_count, settle_pending=None):
         self.journal = journal
@@ -101,6 +102,19 @@ class PrintProgress:
         self.start = None
         self.seen = None
 
+    @property
+    def total(self):
+        """Sheets in the whole job."""
+        return len(self.plan)
+
+    @property
+    def counting(self):
+        """True once the printer's starting count is known, so sheets out can be followed."""
+        return self.start is not None and bool(self.plan)
+
+    def _journaled(self):
+        return bool(self.payment_ref) and self.journal is not None
+
     def started(self, items):
         """Just before the first job is sent: save the plan and the printer's count."""
         try:
@@ -108,26 +122,30 @@ class PrintProgress:
             if self.settle_pending:
                 # Any earlier cut's count must be taken before this job adds to it.
                 self.settle_pending(count)
-            if not self.payment_ref or self.journal is None:
-                return
             self.plan = print_plan(items)
             self.start = count
             self.seen = 0 if count is not None else None
-            self.journal.print_started(self.payment_ref, self.plan, count)
+            if self._journaled():
+                self.journal.print_started(self.payment_ref, self.plan, count)
         except Exception as e:
             print(f"WARNING: could not save the print's starting page count: {e}")
 
     def poll(self):
-        """On each status check: save the sheets out so far when it changed."""
-        if self.start is None or self.journal is None:
-            return
+        """On each status check: the sheets out so far if that changed (saved to
+        the journal), else None."""
+        if not self.counting:
+            return None
         try:
             count = self.read_count()
             if count is None:
-                return
+                return None
             seen = max(0, min(count - self.start, len(self.plan)))
-            if seen != self.seen:
-                self.seen = seen
+            if seen == self.seen:
+                return None
+            self.seen = seen
+            if self._journaled():
                 self.journal.sheets_seen(self.payment_ref, seen)
+            return seen
         except Exception as e:
             print(f"WARNING: could not save the print's progress: {e}")
+            return None

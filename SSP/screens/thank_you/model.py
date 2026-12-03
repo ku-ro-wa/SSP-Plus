@@ -51,6 +51,7 @@ class ThankYouModel(QObject):
         self.error_type = None
         self.error_id = None  # the error_log row this screen wrote, for the PIN override
         self.progress_text = ""   # "Printing file k of n", for a multi-file job
+        self.pages_text = ""      # "4 of 10 pages done", by the printer's count (#186)
 
     SAFETY_REDIRECT_MS = 120000
 
@@ -81,10 +82,29 @@ class ThankYouModel(QObject):
         customer sees 'file 1 of n' for the first job sent. Restarts the safety timer."""
         if total > 1:
             self.progress_text = f"Printing file {total - position + 1} of {total}"
-            if self.current_state == "waiting":
-                self.status_updated.emit("Thank you for printing with us", self.progress_text)
+            self._show_progress()
         if self.current_state not in ("error", "admin_override", "completed"):
             self.redirect_timer.start(self.SAFETY_REDIRECT_MS)
+
+    def _on_sheets_done(self, done, total):
+        """The printer's count moved (#186): a running count for the whole job, not page
+        numbers, which come out last page first."""
+        if total <= 0:
+            return
+        self.pages_text = f"{min(done, total)} of {total} pages done"
+        self._show_progress()
+
+    def progress_line(self):
+        """'Printing file 2 of 3 · 4 of 10 pages done', or the parts known so far ('' for none)."""
+        if self.progress_text and self.pages_text:
+            return f"{self.progress_text} · {self.pages_text}"
+        if self.pages_text:
+            return f"Printing: {self.pages_text}"
+        return self.progress_text
+
+    def _show_progress(self):
+        if self.current_state == "waiting" and self.progress_line():
+            self.status_updated.emit("Thank you for printing with us", self.progress_line())
 
     def on_enter(self, main_app):
         """
@@ -110,6 +130,7 @@ class ThankYouModel(QObject):
 
         # Set initial state
         self.progress_text = ""
+        self.pages_text = ""
         self.current_state = "waiting"
         self.status_updated.emit(
             "Thank you for printing with us",
@@ -128,6 +149,7 @@ class ThankYouModel(QObject):
                 main_app.printer_manager.file_started.connect(self._on_file_started)
                 main_app.printer_manager.print_job_successful.connect(self._on_print_success)
                 main_app.printer_manager.print_job_failed.connect(self._on_print_failed)
+                main_app.printer_manager.sheets_done.connect(self._on_sheets_done)
                 print("DEBUG: Printer signals connected successfully")
             except Exception as e:
                 print(f"❌ Error connecting printer signals: {e}")
@@ -163,7 +185,7 @@ class ThankYouModel(QObject):
         self.current_state = "waiting"
         self.status_updated.emit(
             "Thank you for printing with us",
-            self.progress_text or "Your document is being processed."
+            self.progress_line() or "Your document is being processed."
         )
 
     def show_printing_error(self, message: str):
@@ -411,6 +433,7 @@ class ThankYouModel(QObject):
                 self.main_app.printer_manager.file_started.disconnect(self._on_file_started)
                 self.main_app.printer_manager.print_job_successful.disconnect(self._on_print_success)
                 self.main_app.printer_manager.print_job_failed.disconnect(self._on_print_failed)
+                self.main_app.printer_manager.sheets_done.disconnect(self._on_sheets_done)
             except Exception:
                 pass
 

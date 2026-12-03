@@ -46,6 +46,7 @@ class PrinterThread(QThread):
     print_failed = pyqtSignal(str)
     print_waiting = pyqtSignal()
     paper_empty = pyqtSignal()  # the printer itself says the tray is empty (sent just before print_failed)
+    sheets_done = pyqtSignal(int, int)     # sheets out so far, sheets in the job: by the printer's count (#186)
 
     def __init__(self, items, printer_name, progress=None):
         super().__init__()
@@ -82,6 +83,8 @@ class PrinterThread(QThread):
 
         if self.progress is not None and not sim_mode:
             self.progress.started(self.items)
+            if self.progress.counting:
+                self.sheets_done.emit(0, self.progress.total)
 
         try:
             for position in range(total, 0, -1):
@@ -274,7 +277,9 @@ class PrinterThread(QThread):
 
                 cups_job_still_active = self._check_cups_job_status(job_id)
                 if self.progress is not None:
-                    self.progress.poll()
+                    done = self.progress.poll()
+                    if done is not None:
+                        self.sheets_done.emit(done, self.progress.total)
 
                 if tray_empty:
                     if tray_empty_since is None:
