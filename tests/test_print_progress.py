@@ -273,6 +273,49 @@ class TestRecoveryByPage:
         assert recovery.printed_summary(row) is None and row['count_pending'] == 0
 
 
+class TestPaperCount:
+    def paper(self, db):
+        return int(db.get_setting('paper_count'))
+
+    def test_the_printer_s_count_takes_the_sheets_off(self, kiosk, db):
+        db.update_setting('paper_count', 70)
+        cut_mid_print(kiosk, db, seen=2)
+        assert self.paper(db) == 70             # nothing taken until the count is settled
+        recovery.check_printer_counts(db, read_count=lambda: 1360)
+        assert self.paper(db) == 67
+        recovery.check_printer_counts(db, read_count=lambda: 1360)
+        assert self.paper(db) == 67             # once
+
+    def test_saved_progress_is_taken_off_when_the_next_print_gives_up_on_the_count(self, kiosk, db):
+        db.update_setting('paper_count', 70)
+        cut_mid_print(kiosk, db, seen=3)
+        recovery.apply_printer_count_before_print(db.db_path, None)
+        assert self.paper(db) == 67
+
+    def test_all_printed_takes_them_all(self, kiosk, db):
+        db.update_setting('paper_count', 70)
+        cut_mid_print(kiosk, db, seen=9)
+        recovery.check_printer_counts(db, read_count=lambda: 1367)
+        assert self.paper(db) == 60
+
+    def test_files_that_finished_already_took_their_sheets(self, kiosk, db):
+        # File 2 (3 sheets) came out first and was taken off as it finished
+        plan = [[2, p, 2.0] for p in (3, 2, 1)] + [[1, p, 2.0] for p in range(7, 0, -1)]
+        main_app, model = kiosk
+        stock_hoppers(db, ones=20, fives=20)
+        pay(main_app, model, 0)
+        db.conn.execute("INSERT INTO transaction_files (payment_ref, position, file_name, pages, copies, "
+                        "color_mode, cost, status) VALUES (?, 2, 'b.pdf', 3, 1, 'Color', 6, 'printed')",
+                        (model.payment_ref,))
+        db.conn.commit()
+        db.update_setting('paper_count', 67)
+        PaymentJournal(db.db_path).print_started(model.payment_ref, plan, 1000)
+        recovery.recover_interrupted_payments(db)
+        recovery.check_printer_counts(db, read_count=lambda: 1005)
+        assert self.paper(db) == 65             # only file 1's 2 sheets
+        assert recovery.owed_payments(db)[0]['amount_owed'] == 10
+
+
 # ---- #181: cancel leftover jobs at boot ------------------------------------------------
 
 class TestBootCancel:

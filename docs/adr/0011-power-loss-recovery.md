@@ -81,7 +81,9 @@ refunds in cash, once they're satisfied the person asking is the customer who pa
   `count_pending`. The printer's count is read when an operator looks (Kiosk Admin's Owed
   payments, `/kiosk`) and, at the latest, just before the next print job, which settles every
   waiting row either way so a new job's sheets never count as the old one's. A count showing
-  every sheet out settles the row with nothing owed (`settled_how = 'printed'`). The operator
+  every sheet out settles the row with nothing owed (`settled_how = 'printed'`). Once the sheets
+  printed are settled, by the printer's count or by the saved progress, those not already taken
+  off by a finished file come off the paper count, in the same transaction. The operator
   sees which pages came out ("3 of 10 sheets came out (file 1: pages 10, 9, 8)") and how that
   was known, to check against what the customer holds; the amount stays their call.
 

@@ -229,6 +229,21 @@ def _pending_count_rows(conn):
     return _rows(cursor)
 
 
+def _take_printed_paper(conn, row, plan, sheets):
+    """Take the sheets printed before the cut off the paper count, inside the
+    caller's transaction. Files that finished printing already took theirs
+    (main_app.on_file_printed), so only the rest are taken."""
+    cursor = conn.cursor()
+    cursor.execute("SELECT position FROM transaction_files WHERE payment_ref = ? AND status = 'printed'",
+                   (row['payment_ref'],))
+    printed_files = {r['position'] if isinstance(r, dict) else r[0] for r in cursor.fetchall()}
+    taken = max(0, int(sheets or 0) - sheets_of_printed_files(plan, printed_files))
+    if taken:
+        conn.execute("UPDATE settings SET value = MAX(0, CAST(value AS INTEGER) - ?) WHERE key = 'paper_count'",
+                     (taken,))
+    return taken
+
+
 def _apply_count(conn, row, count, now):
     """Owe only the sheets the printer didn't count. False if this count can't
     be used: none read, no plan or starting count, or lower than the start (a
@@ -250,6 +265,7 @@ def _apply_count(conn, row, count, now):
             "amount_owed = 0, status = ?, settled_at = ?, settled_how = ?, settled_by = ? "
             "WHERE id = ? AND status = ?",
             (sheets, SHEETS_FROM_PRINTER, SETTLED, now, HOW_PRINTED, 'printer count', row['id'], OWED))
+    _take_printed_paper(conn, row, plan, sheets)
     print(f"Printer count for interrupted payment {row['payment_ref'][:8]}: "
           f"{sheets} of {len(plan)} sheets came out, P{owed} owed")
     return True
@@ -258,8 +274,9 @@ def _apply_count(conn, row, count, now):
 def apply_printer_count(conn, count, give_up=False, now_fn=datetime.now):
     """Settle the sheets printed of every owed Interrupted Payment still waiting
     for the printer's count. With give_up, the ones this count can't settle
-    keep the amount from their saved progress for good. Returns how many took
-    the printer's count."""
+    keep the amount from their saved progress for good. Either way the sheets
+    printed come off the paper count once they're settled. Returns how many
+    took the printer's count."""
     rows = _pending_count_rows(conn)
     if not rows:
         return 0
@@ -271,6 +288,9 @@ def apply_printer_count(conn, count, give_up=False, now_fn=datetime.now):
             elif give_up:
                 conn.execute("UPDATE interrupted_payments SET count_pending = 0 WHERE id = ? AND status = ?",
                              (row['id'], OWED))
+                plan = decode_plan(row['print_plan'])
+                if plan:
+                    _take_printed_paper(conn, row, plan, row['sheets_printed'])
         conn.commit()
     except Exception:
         conn.rollback()

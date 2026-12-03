@@ -133,6 +133,8 @@ class AdminController(QWidget):
     def on_enter(self):
         """Called by main_app when this screen becomes active."""
         print("Admin screen entered. Refreshing data.")
+        # First: settling a mid-print cut's page count also takes its sheets off the paper count (#182)
+        check_printer_counts(self.model.db_manager)
         self.model.load_paper_count()
         self.model.load_coin_counts()
         self.model.load_cmyk_levels()

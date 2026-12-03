@@ -107,19 +107,22 @@ a couple of seconds.
       cost of the 7 sheets left (the half-printed one is owed back). If it says the printer
       "hasn't been asked yet", tap **Not now**, wait a minute, open Kiosk Admin again.
 - [ ] `curl` the page count again: it is 3 more than before the job.
+- [ ] Kiosk Admin's paper count went down by the sheets that came out (3), compared with
+      before the job.
 - [ ] Settle it: **Refunded in cash** (give the cash back from the box), or **Issue voucher**.
 
 ## 5. Power cut with the printer off when the kiosk comes back
 
 As in Part 4 (`F-color-10-pages.pdf`, Color, cut after about 3 sheets), but **unplug the
-printer's power** before switching the kiosk back on.
+printer's USB cable (or its power cable)** before switching the kiosk back on. Either works:
+what matters is that the Pi can't reach the printer.
 
 - [ ] Kiosk Admin → **Owed payments** says `At least N of 10 sheets came out ... The printer
       hasn't been asked yet`. N may be lower than the sheets in the tray: the app saves
       progress every few seconds. Amount: ______
-- [ ] Tap **Not now**. Plug the printer back in, wait about a minute, open Kiosk Admin
-      again: the text now starts `Printer's page count:` and the amount matches the sheets in
-      the tray.
+- [ ] Tap **Not now** and note the paper count. Plug the printer back in, wait about a
+      minute, leave Kiosk Admin and open it again: the text now starts `Printer's page count:`,
+      the amount matches the sheets in the tray, and the paper count went down by those sheets.
 - [ ] Nothing reprints once the printer is back. (CUPS may have resent the job before the
       app's own cancel. If it does, note it: the boot service ran before the printer was there.)
 - [ ] Settle it as in Part 4.
@@ -171,6 +174,7 @@ that also undoes any real sales made since Part 0.
 | 4. Sheets in tray / pages | |
 | 4. Owed payments text and amount | |
 | 4. Count went up by | |
+| 4. Paper count went down by | |
 | 5. Printer off: text before / after plugging in | |
 | 5. Reprint once the printer was back? | |
 | 6. Terminal job: reprint? | |
