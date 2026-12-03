@@ -225,6 +225,8 @@ each heading is the change being checked.
    Pickup window, Count change up to, Warn when ₱1 coins fall to, Warn when ₱5 coins fall to, and
    Low-change warning.
 2. Check the whole screen fits the panel, and take a photo.
+   Tap each field: a one-line description of that setting shows under the rows, above the
+   keypad. Check the long one (**Count change up to**) still fits on one line.
 3. **Changes apply without restarting the app:**
    1. Tap the **Low-change warning** field. Type `1000` on the on-screen keypad and tap
       **Save**. Check that every key you tapped registered: this keypad has small keys and

@@ -85,9 +85,8 @@ CATALOG: Tuple[Setting, ...] = (
     Setting('session_expiry_minutes', 'Pickup window', 'minutes', 1, 10080, 720,
             'How long an uploaded or scanned file can be picked up with its code.'),
     Setting('max_change_limit', 'Count change up to', '₱', 0, 1000, 50,
-            'The most change counted as available for the low-change warning and suggested payment '
-            'amounts. It does not limit the change a customer is given: the hoppers pay out whatever '
-            'coins they hold.'),
+            'Change counted as available for the low-change warning and payment suggestions. '
+            'It does not limit the change given.'),
     Setting('min_coin_threshold_1', 'Warn when ₱1 coins fall to', 'coins', 0, 1000, 0,
             'Show a low-coin warning when the ₱1 hopper falls to this many coins. '
             'Warning only: change still uses every coin the hopper holds.'),
