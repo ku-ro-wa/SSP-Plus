@@ -94,9 +94,10 @@ class PrintProgress:
     to call without a payment_ref or a readable printer, and never raises:
     printing goes on whatever happens here."""
 
-    # A printer idle for a few minutes drops off USB and comes back when the first
-    # request wakes it (kiosk journal, 2026-12-03: port reset, then ipp-usb restarted
-    # ~1-2 s later), so the first read is refused. Up to 9 s for it to come back.
+    # The printer sometimes drops off USB just as a payment finishes (the kiosk's
+    # supply dips: the touchscreen and monitor drop out at the same moment; kiosk
+    # journal, 2026-12-03), and ipp-usb restarts ~1-2 s later, so the first read is
+    # refused. Up to 9 s for it to come back.
     START_READ_ATTEMPTS = 4
     START_READ_DELAY = 3.0
 
