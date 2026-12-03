@@ -222,9 +222,11 @@ each heading is the change being checked.
 ### 4.2 The Settings screen (#117)
 
 1. In Kiosk Admin, tap **Settings**. It lists 7 settings: Voucher expiry, Voucher lockout,
-   Pickup window, Maximum change, Warn when ₱1 coins fall to, Warn when ₱5 coins fall to, and
+   Pickup window, Count change up to, Warn when ₱1 coins fall to, Warn when ₱5 coins fall to, and
    Low-change warning.
 2. Check the whole screen fits the panel, and take a photo.
+   Tap each field: a one-line description of that setting shows under the rows, above the
+   keypad. Check the long one (**Count change up to**) still fits on one line.
 3. **Changes apply without restarting the app:**
    1. Tap the **Low-change warning** field. Type `1000` on the on-screen keypad and tap
       **Save**. Check that every key you tapped registered: this keypad has small keys and
@@ -386,6 +388,12 @@ itself isn't affected by any of this.
 "Collect cash" records how much money the kiosk holds, then sets every count to 0. It's
 meant for when someone empties the cash box. Doing it now records a test collection. That's
 fine; write "test collection" in the results.
+
+**Known mismatch (old-design ₱5 coins):** the acceptor takes the old ₱5 coin (14 pulses,
+credited as ₱5), but it doesn't fall into the ₱5 hopper; it lands with the ₱10/₱20 coins.
+The app still adds it to the ₱5 count, so that count overstates the hopper by the old coins
+received. Collect cash's total stays right, since it counts those coins. Zero the ₱5 count in
+Kiosk Admin when the hopper is checked or while ₱5 change isn't being served.
 
 1. In Kiosk Admin, tap **Collect cash**. A dialog lists every coin and bill with its
    count, and a total. Take a photo of it. Check it fits on the screen, with both buttons

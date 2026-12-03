@@ -1,6 +1,6 @@
 # screens/settings/view.py
 
-from PyQt5.QtCore import Qt, pyqtSignal
+from PyQt5.QtCore import QEvent, Qt, pyqtSignal
 from PyQt5.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from ui.theme import COLORS, FONT, INPUT_QSS
@@ -18,6 +18,7 @@ class SettingsScreenView(QWidget):
         super().__init__(parent)
         self.fields = {}
         self._rows = {}
+        self.helps = {}
         self._build()
 
     def _build(self):
@@ -85,6 +86,21 @@ class SettingsScreenView(QWidget):
         row.addWidget(field)
         self.rows_layout.addLayout(row)
         self.fields[setting.key] = field
+        self.helps[setting.key] = setting.help
+        field.installEventFilter(self)
+
+    def eventFilter(self, obj, event):
+        """Tapping a field explains it in the status line (no room for a note per row)."""
+        if event.type() == QEvent.FocusIn:
+            self._show_help(obj)
+        return super().eventFilter(obj, event)
+
+    def _show_help(self, field):
+        for key, f in self.fields.items():
+            if f is field:
+                self.status_label.setStyleSheet(
+                    f"color: {COLORS['text_muted']}; font-size: {FONT['size_sm']}px;")
+                self.status_label.setText(self.helps.get(key, ""))
 
     def _focused_field(self):
         focused = self.focusWidget()

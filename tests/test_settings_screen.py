@@ -62,7 +62,7 @@ def test_invalid_value_saves_nothing_and_says_why(screen, db):
     assert db.get_setting('voucher_expiry_days') == 30
     assert db.get_setting('max_change_limit') is None
     text = screen.view.status_label.text()
-    assert 'Nothing saved' in text and 'Maximum change' in text
+    assert 'Nothing saved' in text and 'Count change up to' in text
 
 
 def test_non_numeric_rejected(screen, db):
@@ -89,3 +89,12 @@ def test_keypad_types_into_the_focused_field(screen):
     screen.view.keypad.key_buttons['7'].click()
     screen.view.keypad.key_buttons['5'].click()
     assert field.text() == '75'
+
+
+def test_focusing_a_field_explains_it_in_the_status_line(screen):
+    from PyQt5.QtCore import QEvent
+    from PyQt5.QtGui import QFocusEvent
+    view = screen.view
+    for setting in CATALOG:
+        QApplication.sendEvent(view.fields[setting.key], QFocusEvent(QEvent.FocusIn))
+        assert view.status_label.text() == setting.help

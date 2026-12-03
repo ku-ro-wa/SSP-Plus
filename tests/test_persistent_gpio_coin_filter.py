@@ -83,6 +83,7 @@ def test_pulse_spanning_tick_wraparound_is_measured(make_gpio):
 
 @pytest.mark.parametrize('pulses, value', [
     (3, 1), (4, 1), (5, 5), (6, 5), (8, 10), (9, 10), (11, 20), (12, 20),
+    (13, 5), (14, 5), (15, 5),  # old-design P5 coin sends 14
 ])
 def test_pulse_counts_map_to_the_kiosk_acceptors_coins(make_gpio, pulses, value):
     gpio = make_gpio(COIN_PULSE_FILTER='true')
@@ -92,7 +93,7 @@ def test_pulse_counts_map_to_the_kiosk_acceptors_coins(make_gpio, pulses, value)
     assert gpio.coins == [value]
 
 
-@pytest.mark.parametrize('pulses', [1, 2, 7, 10, 13])
+@pytest.mark.parametrize('pulses', [1, 2, 7, 10, 16])
 def test_unmatched_pulse_count_is_logged_not_credited(make_gpio, capsys, pulses):
     gpio = make_gpio(COIN_PULSE_FILTER='true')
     for i in range(pulses):
