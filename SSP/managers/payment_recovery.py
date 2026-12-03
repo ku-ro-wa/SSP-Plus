@@ -232,12 +232,18 @@ def _pending_count_rows(conn):
 def _take_printed_paper(conn, row, plan, sheets):
     """Take the sheets printed before the cut off the paper count, inside the
     caller's transaction. Files that finished printing already took theirs
-    (main_app.on_file_printed), so only the rest are taken."""
+    (main_app.on_file_printed), so only the rest are taken. A job cut short
+    also takes one more: the sheet in the printer when the power went comes
+    out half printed on restart, and the printer doesn't count it. (If the cut
+    came before that sheet was picked up, the count ends one low, the safe side.)"""
     cursor = conn.cursor()
     cursor.execute("SELECT position FROM transaction_files WHERE payment_ref = ? AND status = 'printed'",
                    (row['payment_ref'],))
     printed_files = {r['position'] if isinstance(r, dict) else r[0] for r in cursor.fetchall()}
-    taken = max(0, int(sheets or 0) - sheets_of_printed_files(plan, printed_files))
+    sheets = int(sheets or 0)
+    taken = max(0, sheets - sheets_of_printed_files(plan, printed_files))
+    if sheets < len(plan):
+        taken += 1   # the half-printed sheet
     if taken:
         conn.execute("UPDATE settings SET value = MAX(0, CAST(value AS INTEGER) - ?) WHERE key = 'paper_count'",
                      (taken,))

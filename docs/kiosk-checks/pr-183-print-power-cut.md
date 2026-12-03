@@ -107,8 +107,8 @@ a couple of seconds.
       cost of the 7 sheets left (the half-printed one is owed back). If it says the printer
       "hasn't been asked yet", tap **Not now**, wait a minute, open Kiosk Admin again.
 - [ ] `curl` the page count again: it is 3 more than before the job.
-- [ ] Kiosk Admin's paper count went down by the sheets that came out (3), compared with
-      before the job.
+- [ ] Kiosk Admin's paper count went down by the sheets that came out plus one for the
+      half-printed sheet (3 + 1 = 4), compared with before the job.
 - [ ] Settle it: **Refunded in cash** (give the cash back from the box), or **Issue voucher**.
 
 ## 5. Power cut with the printer off when the kiosk comes back
@@ -122,7 +122,8 @@ what matters is that the Pi can't reach the printer.
       progress every few seconds. Amount: ______
 - [ ] Tap **Not now** and note the paper count. Plug the printer back in, wait about a
       minute, leave Kiosk Admin and open it again: the text now starts `Printer's page count:`,
-      the amount matches the sheets in the tray, and the paper count went down by those sheets.
+      the amount matches the sheets in the tray, and the paper count went down by those sheets
+      plus one (the half-printed sheet).
 - [ ] Nothing reprints once the printer is back. (CUPS may have resent the job before the
       app's own cancel. If it does, note it: the boot service ran before the printer was there.)
 - [ ] Settle it as in Part 4.

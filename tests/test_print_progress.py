@@ -282,17 +282,17 @@ class TestPaperCount:
         cut_mid_print(kiosk, db, seen=2)
         assert self.paper(db) == 70             # nothing taken until the count is settled
         recovery.check_printer_counts(db, read_count=lambda: 1360)
-        assert self.paper(db) == 67
+        assert self.paper(db) == 66             # 3 out, plus the half-printed one
         recovery.check_printer_counts(db, read_count=lambda: 1360)
-        assert self.paper(db) == 67             # once
+        assert self.paper(db) == 66             # once
 
     def test_saved_progress_is_taken_off_when_the_next_print_gives_up_on_the_count(self, kiosk, db):
         db.update_setting('paper_count', 70)
         cut_mid_print(kiosk, db, seen=3)
         recovery.apply_printer_count_before_print(db.db_path, None)
-        assert self.paper(db) == 67
+        assert self.paper(db) == 66
 
-    def test_all_printed_takes_them_all(self, kiosk, db):
+    def test_all_printed_takes_them_all_and_no_half_printed_one(self, kiosk, db):
         db.update_setting('paper_count', 70)
         cut_mid_print(kiosk, db, seen=9)
         recovery.check_printer_counts(db, read_count=lambda: 1367)
@@ -312,7 +312,7 @@ class TestPaperCount:
         PaymentJournal(db.db_path).print_started(model.payment_ref, plan, 1000)
         recovery.recover_interrupted_payments(db)
         recovery.check_printer_counts(db, read_count=lambda: 1005)
-        assert self.paper(db) == 65             # only file 1's 2 sheets
+        assert self.paper(db) == 64             # file 1's 2 sheets and the half-printed one
         assert recovery.owed_payments(db)[0]['amount_owed'] == 10
 
 
