@@ -228,6 +228,7 @@ class TestStartingCount:
         progress.started([PrintItem({'path': 'a'}, [1, 2], cost=2.0)])
         assert progress.counting and progress.start == 1437
         assert slept == [PrintProgress.START_READ_DELAY] * 2
+        assert PrintProgress.START_READ_DELAY * (PrintProgress.START_READ_ATTEMPTS - 1) >= 6
 
     def test_a_first_read_that_works_waits_for_nothing(self):
         slept = []

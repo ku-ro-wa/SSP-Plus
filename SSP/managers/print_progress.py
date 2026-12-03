@@ -94,10 +94,11 @@ class PrintProgress:
     to call without a payment_ref or a readable printer, and never raises:
     printing goes on whatever happens here."""
 
-    START_READ_ATTEMPTS = 3
-    # Between starting reads: on the kiosk (2026-12-03) the read was refused in the
-    # very second ipp-usb (re)started, so back-to-back retries all missed it.
-    START_READ_DELAY = 2.0
+    # A printer idle for a few minutes drops off USB and comes back when the first
+    # request wakes it (kiosk journal, 2026-12-03: port reset, then ipp-usb restarted
+    # ~1-2 s later), so the first read is refused. Up to 9 s for it to come back.
+    START_READ_ATTEMPTS = 4
+    START_READ_DELAY = 3.0
 
     def __init__(self, journal, payment_ref, read_count, settle_pending=None, sleep=time.sleep):
         self.journal = journal
