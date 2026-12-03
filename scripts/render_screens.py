@@ -110,7 +110,7 @@ def fill_live_content(name, screen):
         view.show_voucher_message("Voucher not found. Check the code and try again.", True)
     if name == "settings":
         screen.on_enter()
-        screen.view.show_errors({"max_change_limit": "Maximum change must be between 0 and 1000 ₱."})
+        screen.view.show_errors({"max_change_limit": "Count change up to must be between 0 and 1000 ₱."})
     if name == "thank_you":
         screen.model.show_no_paper_error(0)  # its longest message: the admin's refill hint
 

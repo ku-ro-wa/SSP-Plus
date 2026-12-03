@@ -84,8 +84,10 @@ CATALOG: Tuple[Setting, ...] = (
             'How long wrong Voucher codes lock checking and applying.'),
     Setting('session_expiry_minutes', 'Pickup window', 'minutes', 1, 10080, 720,
             'How long an uploaded or scanned file can be picked up with its code.'),
-    Setting('max_change_limit', 'Maximum change', '₱', 0, 1000, 50,
-            'The most change the kiosk will hand out in one payment.'),
+    Setting('max_change_limit', 'Count change up to', '₱', 0, 1000, 50,
+            'The most change counted as available for the low-change warning and suggested payment '
+            'amounts. It does not limit the change a customer is given: the hoppers pay out whatever '
+            'coins they hold.'),
     Setting('min_coin_threshold_1', 'Warn when ₱1 coins fall to', 'coins', 0, 1000, 0,
             'Treat the last N ₱1 coins as unavailable when working out how much change to offer. '
             'Only affects the low-change warning and suggested payment amounts; change can still use these coins.'),

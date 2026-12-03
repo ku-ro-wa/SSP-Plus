@@ -62,7 +62,7 @@ def test_invalid_value_saves_nothing_and_says_why(screen, db):
     assert db.get_setting('voucher_expiry_days') == 30
     assert db.get_setting('max_change_limit') is None
     text = screen.view.status_label.text()
-    assert 'Nothing saved' in text and 'Maximum change' in text
+    assert 'Nothing saved' in text and 'Count change up to' in text
 
 
 def test_non_numeric_rejected(screen, db):

@@ -18,32 +18,27 @@ class PaymentAlgorithmManager:
         self.COIN_DENOMINATIONS = [1, 5]  # ₱1 and ₱5 coins
         self.BILL_DENOMINATIONS = [20, 50, 100, 200, 500, 1000]  # Common Philippine bills
 
-        # Read configurable thresholds from settings table (defaults allow dispensing with few coins)
-        min_1 = self.db_manager.get_setting('min_coin_threshold_1', 0)
-        min_5 = self.db_manager.get_setting('min_coin_threshold_5', 0)
-        if isinstance(min_1, str):
-            try:
-                min_1 = int(min_1)
-            except Exception:
-                min_1 = 0
-        if isinstance(min_5, str):
-            try:
-                min_5 = int(min_5)
-            except Exception:
-                min_5 = 0
+    def _setting_number(self, key, default):
+        """A settings row as a number, read now; `default` if unset or unparseable."""
+        value = self.db_manager.get_setting(key, default)
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
 
-        # Minimum thresholds for coin availability (reserve coins). Defaults to 0 so change works even with few coins.
-        self.MIN_COIN_THRESHOLDS = {
-            1: max(0, min_1),
-            5: max(0, min_5)
+    @property
+    def MIN_COIN_THRESHOLDS(self) -> Dict[int, int]:
+        """The 'warn when coins fall to n' levels per hopper (0 = off), read on every
+        use. For low-coin warnings only: they never limit change or payments."""
+        return {
+            1: max(0, int(self._setting_number('min_coin_threshold_1', 0))),
+            5: max(0, int(self._setting_number('min_coin_threshold_5', 0))),
         }
 
-        # Maximum change that can be dispensed (configurable)
-        max_change_cfg = self.db_manager.get_setting('max_change_limit', 50)
-        try:
-            self.MAX_CHANGE_LIMIT = float(max_change_cfg) if max_change_cfg is not None else 50.0
-        except Exception:
-            self.MAX_CHANGE_LIMIT = 50.0
+    @property
+    def MAX_CHANGE_LIMIT(self) -> float:
+        """Most change handed out in one payment, read on every use."""
+        return self._setting_number('max_change_limit', 50.0)
 
     def get_coin_inventory(self) -> Dict[int, int]:
         """Get current coin inventory from database."""
@@ -66,14 +61,11 @@ class PaymentAlgorithmManager:
             return {1: 0, 5: 0}
 
     def get_max_dispensable_change(self) -> float:
-        """Most change the hoppers can give right now: coins above the reserve thresholds,
-        capped at MAX_CHANGE_LIMIT."""
+        """Most change the hoppers can give right now: every coin they hold, capped at
+        MAX_CHANGE_LIMIT. The low-coin warning levels don't reduce it."""
         coin_inventory = self.get_coin_inventory()
-        th5 = self.MIN_COIN_THRESHOLDS.get(5, 0)
-        th1 = self.MIN_COIN_THRESHOLDS.get(1, 0)
-        max_change_5 = max(0, coin_inventory.get(5, 0) - (th5 if th5 > 0 else 0))
-        max_change_1 = max(0, coin_inventory.get(1, 0) - (th1 if th1 > 0 else 0))
-        return min((max_change_5 * 5) + max_change_1, self.MAX_CHANGE_LIMIT)
+        in_hoppers = coin_inventory.get(5, 0) * 5 + coin_inventory.get(1, 0)
+        return min(in_hoppers, self.MAX_CHANGE_LIMIT)
 
     def is_change_low(self) -> bool:
         """True when max dispensable change is below 'low_change_warning_threshold'
@@ -123,15 +115,6 @@ class PaymentAlgorithmManager:
             available_count = coin_inventory.get(denom, 0)
             if available_count < required_count:
                 return False, f"Insufficient ₱{denom} coins. Required: {required_count}, Available: {available_count}", required_coins
-
-        # Check minimum thresholds (reserve some coins for future transactions)
-        # Only enforce when threshold > 0
-        for denom, threshold in self.MIN_COIN_THRESHOLDS.items():
-            if threshold and threshold > 0:
-                remaining_after_change = coin_inventory.get(denom, 0) - required_coins.get(denom, 0)
-                if remaining_after_change < threshold:
-                    return False, (f"Dispensing change would leave insufficient ₱{denom} coins "
-                                   f"(would have {remaining_after_change}, minimum required: {threshold})"), required_coins
 
         return True, "Change can be dispensed", required_coins
 
@@ -237,12 +220,11 @@ class PaymentAlgorithmManager:
           denomination A such that total_cost <= A <= ceiling and change (A - total_cost) is feasible
         - If no denomination fits, suggest exact payment
         """
-        # We operate in whole pesos. Determine dynamic maximum change from inventory.
+        # We operate in whole pesos. Determine dynamic maximum change from inventory
+        # (every coin in the hoppers; the low-coin warning levels don't reduce it).
         coin_inventory = self.get_coin_inventory()
-        th5 = self.MIN_COIN_THRESHOLDS.get(5, 0)
-        th1 = self.MIN_COIN_THRESHOLDS.get(1, 0)
-        available_5 = max(0, coin_inventory.get(5, 0) - (th5 if th5 > 0 else 0))
-        available_1 = max(0, coin_inventory.get(1, 0) - (th1 if th1 > 0 else 0))
+        available_5 = max(0, coin_inventory.get(5, 0))
+        available_1 = max(0, coin_inventory.get(1, 0))
         max_possible_change = int((available_5 * 5) + available_1)
 
         best_change = 0
