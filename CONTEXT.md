@@ -144,6 +144,13 @@ The status of a multi-file transaction where some files printed and some didn't 
 The files that didn't print are refunded as one Voucher; only the printed files count as revenue
 (read from `transaction_files`). See #119.
 
+**Cancelled print**:
+A paid print the customer stopped from the thank-you screen (`cancelled`, ADR 0013). The sheets
+that didn't come out, by the printer's own page count, are refunded as one Voucher; the sheets
+that did are revenue (`transactions.revenue`). Not a failure: no SMS, no error row.
+_Avoid_: aborted, failed (for a customer cancel); `cancelled_partial_payment`, which is an
+abandoned payment, not a print.
+
 ### Vouchers
 
 **Voucher**:

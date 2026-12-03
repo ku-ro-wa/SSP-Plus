@@ -37,6 +37,7 @@ class PrinterManager(QObject):
     print_job_waiting = pyqtSignal()
     paper_empty = pyqtSignal()
     sheets_done = pyqtSignal(int, int)     # sheets out so far, sheets in the job (#186)
+    print_job_cancelled = pyqtSignal(int)  # sheets out by the printer's count, -1 unknown (ADR 0013)
 
     def __init__(self):
         super().__init__()
@@ -76,8 +77,22 @@ class PrinterManager(QObject):
         self.print_thread.print_waiting.connect(self.print_job_waiting.emit)
         self.print_thread.paper_empty.connect(self.paper_empty.emit)
         self.print_thread.sheets_done.connect(self.sheets_done.emit)
+        self.print_thread.print_cancelled.connect(self.print_job_cancelled.emit)
         self.print_thread.finished.connect(self.on_thread_finished)
         self.print_thread.start()
+
+    def cancel_print(self):
+        """The customer's Cancel printing (ADR 0013). True if a running job was
+        asked to stop; it ends with print_job_cancelled."""
+        thread = getattr(self, 'print_thread', None)
+        try:
+            if thread is None or not thread.isRunning():
+                return False
+        except RuntimeError:
+            return False
+        print("Customer asked to cancel printing")
+        thread.request_cancel()
+        return True
 
     def _progress_for(self, payment_ref):
         """The printer thread's link to the payment journal (#182), or None."""

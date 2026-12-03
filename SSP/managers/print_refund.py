@@ -4,12 +4,14 @@ What happens to a paid job once the printer reports back (issue #59).
 Money is settled before printing starts (the transactions row is `paid`), so
 the print outcome only moves that row on: `completed` on success, or
 `print_failed` plus a refund Voucher worth the job's total_cost on failure.
-Each outcome applies at most once per payment_ref.
+A customer who cancels (ADR 0013) ends at `cancelled`, refunded by the sheets
+that didn't come out. Each outcome applies at most once per payment_ref.
 """
 from dataclasses import dataclass
 from typing import Optional
 
 from managers import payment_journal
+from managers.print_progress import describe_printed, owed_for
 from managers.sms_manager import send_operator_alert
 from managers.voucher_manager import IssuedVoucher, VoucherManager
 from utils.error_logger import log_error
@@ -19,6 +21,7 @@ COMPLETED = 'completed'
 PRINT_FAILED = 'print_failed'
 PARTLY_PRINTED = 'partly_printed'  # some files of a multi-file print printed, the rest were refunded
 DIGITAL_FAILED = 'digital_failed'  # a digital-only sale whose copy couldn't be made
+CANCELLED = 'cancelled'            # the customer cancelled while it printed (ADR 0013)
 
 
 @dataclass
@@ -141,6 +144,69 @@ def refund_partly_printed(db, payment_ref, failed_position, error_message=""):
         voucher_issued=issued, error_message=error_message or None)
     _finished(db, payment_ref)
     return outcome
+
+
+def cancel_refund_amount(plan, sheets_printed, current_position):
+    """What a cancelled print gives back (ADR 0013), in whole pesos. By the
+    printer's count, every sheet of the plan that didn't come out. Without it
+    (`sheets_printed` None), the files not yet sent: positions below
+    `current_position`, the file printing or last printed (None: nothing was sent,
+    so all of it). The file printing isn't refunded then: its sheets out are unknown."""
+    if sheets_printed is not None:
+        return owed_for(plan, sheets_printed)
+    return int(round(sum(price for position, _page, price in plan
+                         if current_position is None or position < current_position)))
+
+
+def refund_cancelled_print(db, payment_ref, plan, sheets_printed, current_position,
+                           printed_positions=(), already_refunded=0):
+    """paid -> cancelled: the customer cancelled (ADR 0013). One Voucher for
+    cancel_refund_amount(); the row's `revenue` is the rest of total_cost, less
+    `already_refunded` (a Digital Copy fee refunded on its own). File rows: those
+    in `printed_positions` stay `printed`, the one printing ends `cancelled`, the
+    rest `not_printed`. No error_log row and no SMS: nothing is wrong with the kiosk."""
+    row = db.get_transaction_by_ref(payment_ref)
+    if not row or row['status'] != PAID:
+        return RefundOutcome()
+
+    printed_positions = set(printed_positions or ())
+    for f in db.get_transaction_files(payment_ref):
+        if f['status'] != 'pending' or f['position'] in printed_positions:
+            continue
+        db.set_transaction_file_status(
+            payment_ref, f['position'], 'cancelled' if f['position'] == current_position else 'not_printed')
+
+    total_cost = float(row['total_cost'] or 0)
+    amount = min(cancel_refund_amount(plan, sheets_printed, current_position),
+                 max(0, int(round(total_cost)) - int(already_refunded or 0)))
+    outcome = RefundOutcome(amount=amount)
+    if amount > 0:
+        _issue_refund(db, payment_ref, amount, outcome, "a cancelled print")
+
+    note = ("Cancelled by the customer: "
+            + (describe_printed(plan, sheets_printed) if sheets_printed is not None
+               else "sheets out unknown (the printer's count couldn't be read)"))
+    issued = (row['voucher_issued'] or 0) + (outcome.voucher.value if outcome.voucher else 0)
+    outcome.applied = db.update_transaction_outcome(
+        payment_ref, CANCELLED, from_status=PAID, voucher_issued=issued, error_message=note,
+        revenue=max(0.0, round(total_cost - amount - float(already_refunded or 0), 2)))
+    _finished(db, payment_ref)
+    return outcome
+
+
+def _issue_refund(db, payment_ref, amount, outcome, what):
+    """Issue `amount` as a Voucher into `outcome`, or mark it failed and alert."""
+    if db.get_setting('vouchers_enabled', 1):
+        try:
+            outcome.voucher = VoucherManager(db).issue(amount, payment_ref=payment_ref)
+        except Exception as e:
+            outcome.voucher_failed = True
+            _alert(f"Could not issue a P{amount} refund voucher for {what} "
+                   f"(payment_ref={payment_ref}): {e}", amount, payment_ref)
+    else:
+        outcome.voucher_failed = True
+        _alert(f"Vouchers are off: P{amount} not refunded for {what} "
+               f"(payment_ref={payment_ref})", amount, payment_ref)
 
 
 def _alert(message, amount, payment_ref):

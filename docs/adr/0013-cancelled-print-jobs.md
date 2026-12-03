@@ -61,13 +61,19 @@ out, counted by the printer.
   `error_log` row and an SMS, like a jam; the customer cancel (below) is reported apart.
   CUPS' `job-media-sheets-completed` is never used.
 - **Customer cancel.** While a job is printing, the thank-you screen shows **Cancel
-  printing**. It asks first ("Pages already printed won't be refunded. One more page may
+  printing** (`ThankYouController`, `PrinterManager.cancel_print()`,
+  `PrinterThread.request_cancel()`). It asks first ("Pages already printed won't be refunded. One more page may
   still print, and a blank sheet may come out. You'll get a voucher for the pages that
   don't print."), then the thread:
   1. runs `cancel <id>` on the job printing now and sends no further files;
   2. waits until the printer's count has been unchanged for about 10 s, at most 60 s (the
      sheet already started still prints, job 248);
-  3. emits `print_cancelled(sheets_printed)`, not `print_failed`.
+  3. emits `print_cancelled(sheets_printed)` (-1 when the count can't be read), not
+     `print_failed`. With no count it waits, at most 60 s, for the job to leave the queue.
+
+  A cancel between files, or before the first was sent, cancels nothing at CUPS and just
+  sends no more. The thread's waits wake for a cancel every 0.25 s, so the printer is told
+  at once rather than after the next status check.
 
   The button hides once the last sheet is under way: the printer's count reaches the job's
   sheets minus one (it counts finished sheets, so the one printing then is the last). A
@@ -86,11 +92,15 @@ out, counted by the printer.
 - **A new status, `cancelled`.** `paid` → `cancelled` once, from `print_refund.py` like the
   other outcomes, which also clears the payment journal (ADR 0011). No `error_log` row, no
   SMS, no Admin Override: nothing is wrong with the kiosk. Revenue is the cost of the sheets
-  printed (`total_cost` minus the Voucher). The voucher screen shows the Voucher, then goes
+  printed (`total_cost` minus the refund, and minus a Digital Copy fee already refunded),
+  stored in a new `transactions.revenue` column, set only for `cancelled` rows: the
+  refund can't be read back out of `voucher_issued`, which also holds any Shortfall
+  Voucher from the same payment. The voucher screen shows the Voucher, then goes
   to idle, as after a refund: the customer's files are gone, so they start again.
 - **Paper and ink follow the sheets out.** Paper is taken off by `sheets_printed` plus one
   for the blank sheet the printer may feed after a cancel (job 248): taking off one sheet
-  too many at worst closes the kiosk a sheet early; one too few could let it run out mid-job. Ink analysis
+  too many at worst closes the kiosk a sheet early; one too few could let it run out mid-job.
+  Without a count, the whole file that was printing comes off, plus one. Ink analysis
   runs for the files that finished; the cancelled file's analysis is skipped (an estimate on
   part of a file isn't worth its complexity).
 
