@@ -133,6 +133,13 @@ class PrintProgress:
     def poll(self):
         """On each status check: the sheets out so far if that changed (saved to
         the journal), else None."""
+        before = self.seen
+        seen = self.read_sheets()
+        return seen if seen is not None and seen != before else None
+
+    def read_sheets(self):
+        """The sheets out so far by a fresh read of the printer's count (saved to
+        the journal if it moved), or None when the count can't be read now."""
         if not self.counting:
             return None
         try:
@@ -140,12 +147,16 @@ class PrintProgress:
             if count is None:
                 return None
             seen = max(0, min(count - self.start, len(self.plan)))
-            if seen == self.seen:
-                return None
-            self.seen = seen
-            if self._journaled():
-                self.journal.sheets_seen(self.payment_ref, seen)
+            if seen != self.seen:
+                self.seen = seen
+                if self._journaled():
+                    self.journal.sheets_seen(self.payment_ref, seen)
             return seen
         except Exception as e:
             print(f"WARNING: could not save the print's progress: {e}")
             return None
+
+    def sheets_through(self, position):
+        """Sheets in the plan up to the end of file `position`: files go out last
+        first, so that's every sheet of the files numbered `position` and above."""
+        return sum(1 for pos, _page, _price in self.plan if pos >= position)

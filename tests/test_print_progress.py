@@ -175,6 +175,9 @@ class TestPrintProgress:
             def poll(self):
                 order.append(('poll', len(cups.submitted)))
 
+            def sheets_through(self, position):
+                return 0
+
         PrinterThread(items, PRINTER, progress=Recorder()).run()
         assert order[0] == ('started', 0, 3)
         assert {('poll', n) for n in (1, 2, 3)} <= set(order)

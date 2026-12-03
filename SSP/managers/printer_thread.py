@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 import time
 from PyQt5.QtCore import QThread, pyqtSignal
-from managers.printer_ipp import MEDIA_EMPTY_REASONS, has_reason, ipp_reasons
+from managers.printer_ipp import MEDIA_EMPTY_REASONS, cups_job_state, has_reason, ipp_reasons
 from managers.sms_manager import send_no_paper_sms
 
 try:
@@ -130,7 +130,8 @@ class PrinterThread(QThread):
             return False
 
         self.print_waiting.emit()
-        if not self.wait_for_print_completion(job_id):
+        expected = self.progress.sheets_through(position) if self.progress is not None else None
+        if not self.wait_for_print_completion(job_id, expected_sheets=expected):
             # The job was reported failed (and the customer refunded), so
             # it must not print later once the fault is cleared.
             self._cancel_cups_job(job_id)
@@ -214,7 +215,61 @@ class PrinterThread(QThread):
         finally:
             original_doc.close()
 
-    def wait_for_print_completion(self, job_id):
+    # After the job leaves the queue, how long the printer's count may take to catch up
+    # with its last sheet (on the kiosk it lands within a few seconds).
+    COUNT_SETTLE_SECONDS = 15
+    COUNT_CHECK_INTERVAL = 3
+
+    def wait_for_print_completion(self, job_id, expected_sheets=None):
+        """True once the job has left the queue and printed. A job gone from the
+        queue may have been cancelled or aborted instead (ADR 0013), so that is
+        confirmed by _confirm_printed(); False means print_failed was emitted."""
+        if not self._wait_for_queue(job_id):
+            return False
+        return self._confirm_printed(job_id, expected_sheets)
+
+    def _confirm_printed(self, job_id, expected_sheets):
+        """The job has left the queue: did it print? The printer's own count decides
+        when it can be read (every sheet of the plan up to this file out); CUPS' job
+        state when it can't. Neither known: printed, as before ADR 0013."""
+        state = cups_job_state(job_id)
+        cups_says = state.describe() if state else "no answer"
+
+        if expected_sheets is not None and self.progress is not None and self.progress.counting:
+            seen = self._settled_sheets(expected_sheets)
+            if seen is not None:
+                if seen >= expected_sheets:
+                    return True
+                self.print_failed.emit(
+                    f"Print job {job_id} ended with {seen} of {expected_sheets} sheets out "
+                    f"by the printer's count (CUPS: {cups_says})")
+                return False
+
+        if state is None or not state.finished:
+            print(f"Could not confirm how print job {job_id} ended (CUPS: {cups_says}); counting it as printed")
+            return True
+        if state.printed:
+            return True
+        self.print_failed.emit(f"Print job {job_id} did not print (CUPS: {cups_says})")
+        return False
+
+    def _settled_sheets(self, expected_sheets):
+        """Sheets out by the printer's count, read again until it reaches
+        `expected_sheets` or COUNT_SETTLE_SECONDS pass. None if it can't be read."""
+        waited = 0
+        while True:
+            before = self.progress.seen
+            seen = self.progress.read_sheets()
+            if seen is None:
+                return None
+            if seen != before:
+                self.sheets_done.emit(seen, self.progress.total)
+            if seen >= expected_sheets or waited >= self.COUNT_SETTLE_SECONDS:
+                return seen
+            time.sleep(self.COUNT_CHECK_INTERVAL)
+            waited += self.COUNT_CHECK_INTERVAL
+
+    def _wait_for_queue(self, job_id):
         min_print_time = 15       # Enforce minimum to avoid false-positive completion at startup
         post_completion_wait = 5  # Buffer period after job disappears from queue
         check_interval = 3

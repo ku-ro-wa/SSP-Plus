@@ -45,18 +45,21 @@ out, counted by the printer.
 
 ## Decisions
 
-- **Ask CUPS how each job ended.** Before `wait_for_print_completion()` returns True, the
-  thread reads the job's `job-state` and `job-state-reasons` (a `cups_job_state(job_id)` next
-  to `ipp_reasons` in `managers/printer_ipp.py`):
-  - `completed` with `job-completed-successfully` or `-with-warnings`: printed, as today.
-  - `canceled` or `aborted`, or `completed` with errors: not printed. The thread reports a
-    cancelled job (below); one it didn't cancel itself is a failure with an `error_log` row
-    and an SMS, like a jam.
-  - No answer (ipptool missing, CUPS not answering, the job not found): today's behaviour,
-    with one line in `app.log`.
-- **The printer's count is the second check.** When `PrintProgress` is counting, a job that
-  left the queue with fewer sheets out than its share of the plan is not printed, whatever
-  CUPS says. CUPS' `job-media-sheets-completed` is never used.
+- **Confirm each job printed once it has left the queue** (`PrinterThread._confirm_printed`):
+  - **The printer's count decides when it can be read.** The job printed if every sheet of
+    the plan up to the end of its file is out (`PrintProgress.sheets_through`), re-read for
+    up to 15 s while the count catches up; otherwise it didn't, whatever CUPS says. A job
+    cancelled after its last sheet has printed, and the customer has every page.
+  - **CUPS' job state decides when the count can't be read** (SIM_MODE, ipp-usb not
+    answering): `cups_job_state(job_id)` in `managers/printer_ipp.py`. `completed` with
+    `job-completed-successfully` or `-with-warnings` printed; `canceled`, `aborted` or
+    `completed` with other reasons didn't.
+  - **Neither known** (no ipptool, CUPS not answering, the job not found): printed, as before
+    this ADR, with one line in `app.log`.
+
+  A job that didn't print and that the thread didn't cancel itself is a failure with an
+  `error_log` row and an SMS, like a jam; the customer cancel (below) is reported apart.
+  CUPS' `job-media-sheets-completed` is never used.
 - **Customer cancel.** While a job is printing, the thank-you screen shows **Cancel
   printing**. It asks first ("Pages already printed won't be refunded. One more page may
   still print, and a blank sheet may come out. You'll get a voucher for the pages that
