@@ -39,10 +39,12 @@ class PrinterManager(QObject):
         config = get_config()
         self.printer_name = config.printer_name
         self.print_thread = None
+        self.db_path = None   # the kiosk's database unless set (tests)
         self.check_printer_availability()
 
-    def print_items(self, items):
-        """Print a transaction's items (managers/print_items.py)."""
+    def print_items(self, items, payment_ref=None):
+        """Print a transaction's items (managers/print_items.py). With the
+        payment_ref, how far it got is kept in the payment journal (#182)."""
         items = list(items)
         print(f"Print request: {len(items)} file(s), {sum(i.sheets for i in items)} sheet(s)")
 
@@ -61,7 +63,8 @@ class PrinterManager(QObject):
                 self.print_job_failed.emit(f"File not found: {item.path}")
                 return
 
-        self.print_thread = PrinterThread(items=items, printer_name=self.printer_name)
+        self.print_thread = PrinterThread(items=items, printer_name=self.printer_name,
+                                          progress=self._progress_for(payment_ref))
         self.print_thread.file_started.connect(self.file_started.emit)
         self.print_thread.file_printed.connect(self.file_printed.emit)
         self.print_thread.print_success.connect(self.print_job_successful.emit)
@@ -70,6 +73,23 @@ class PrinterManager(QObject):
         self.print_thread.paper_empty.connect(self.paper_empty.emit)
         self.print_thread.finished.connect(self.on_thread_finished)
         self.print_thread.start()
+
+    def _progress_for(self, payment_ref):
+        """The printer thread's link to the payment journal (#182), or None."""
+        try:
+            from database.models import default_db_path
+            from managers.payment_journal import PaymentJournal
+            from managers.payment_recovery import apply_printer_count_before_print
+            from managers.print_progress import PrintProgress
+            from managers.printer_counter import read_page_count
+            name, db_path = self.printer_name, self.db_path or default_db_path()
+            return PrintProgress(
+                PaymentJournal(db_path) if payment_ref else None, payment_ref,
+                read_count=lambda: read_page_count(name),
+                settle_pending=lambda count: apply_printer_count_before_print(db_path, count))
+        except Exception as e:
+            print(f"WARNING: print progress not tracked: {e}")
+            return None
 
     def check_printer_availability(self):
         sim_mode = os.getenv('SIM_MODE', 'false').lower() in ('true', '1', 'yes')

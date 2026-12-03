@@ -4,7 +4,7 @@ from PyQt5.QtWidgets import QWidget, QGridLayout
 
 from config import get_config
 from managers.inventory_edits import TOUCHSCREEN
-from managers.payment_recovery import owed_payments, settle_in_cash, settle_with_voucher
+from managers.payment_recovery import check_printer_counts, owed_payments, settle_in_cash, settle_with_voucher
 from managers.printer_status import read_printer_status
 from screens.voucher.model import VoucherModel
 
@@ -74,6 +74,8 @@ class AdminController(QWidget):
             self.model.collect_cash()
 
     def _refresh_owed_payments(self):
+        # A payment cut off mid-print owes less once the printer's page count is known (#182)
+        check_printer_counts(self.model.db_manager)
         owed = owed_payments(self.model.db_manager)
         self.view.update_owed_payments(len(owed), sum(int(r['amount_owed']) for r in owed))
 
@@ -83,6 +85,7 @@ class AdminController(QWidget):
         then comes back to Kiosk Admin."""
         db = self.model.db_manager
         vouchers_enabled = bool(db.get_setting('vouchers_enabled', 1))
+        check_printer_counts(db)
         for row in owed_payments(db):
             choice = self.view.ask_settle_owed(row, vouchers_enabled)
             if choice is None:
@@ -130,6 +133,8 @@ class AdminController(QWidget):
     def on_enter(self):
         """Called by main_app when this screen becomes active."""
         print("Admin screen entered. Refreshing data.")
+        # First: settling a mid-print cut's page count also takes its sheets off the paper count (#182)
+        check_printer_counts(self.model.db_manager)
         self.model.load_paper_count()
         self.model.load_coin_counts()
         self.model.load_cmyk_levels()

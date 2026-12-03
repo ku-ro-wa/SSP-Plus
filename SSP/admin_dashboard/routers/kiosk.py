@@ -16,7 +16,7 @@ from admin_dashboard.kiosk_overview import build_overview
 from admin_dashboard.templating import templates
 from managers import inventory_edits as edits
 from managers.error_resolution import resolve_error
-from managers.payment_recovery import settle_in_cash
+from managers.payment_recovery import check_printer_counts, settle_in_cash
 from managers.log_pages import (
     ERROR_COLUMNS, NUMERIC_COLUMNS, PAGE_SIZE, TRANSACTION_COLUMNS, page_count,
 )
@@ -56,6 +56,8 @@ def kiosk_page(
     current_user: dict = Depends(get_current_user_page),
     db=Depends(get_db),
 ):
+    # A payment cut off mid-print owes less once the printer's page count is known (#182)
+    check_printer_counts(db)
     return templates.TemplateResponse(
         request, "kiosk.html",
         {

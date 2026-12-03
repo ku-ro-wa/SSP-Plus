@@ -8,6 +8,7 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QDoubleValidator
 
 from config import get_config
+from managers.payment_recovery import printed_summary
 from managers.supply_levels import (
     COIN_CRIT, COIN_WARN, INK_CRIT, INK_WARN, PAPER_CRIT, PAPER_WARN,
 )
@@ -397,13 +398,15 @@ class AdminScreenView(QWidget):
         """One Interrupted Payment: 'voucher', 'cash', or None to leave it owed."""
         when = row['interrupted_at']
         during = "printing" if row['stage'] == 'printing' else "a payment"
+        printed = printed_summary(row)
         text = (
             f"The kiosk lost power during {during} at {str(when)[:16]}.\n\n"
             f"Owed to the customer: ₱{row['amount_owed']}\n"
             f"Cash put in: ₱{row['cash_received']:g}   Vouchers applied: ₱{row['voucher_applied']:g}   "
             f"Change given: ₱{row['change_dispensed']:g}\n"
             f"Ref {row['payment_ref'][:8]}\n\n"
-            "Only settle it for the customer who paid: check what they say they paid, and when."
+            + (f"{printed}\n\n" if printed else "")
+            + "Only settle it for the customer who paid: check what they say they paid, and when."
         )
         box = MessageDialog(self, "Owed payment", text)
         box.add_button("Not now", cancel=True)
