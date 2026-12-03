@@ -298,10 +298,13 @@ class PersistentGPIO(QObject):
 
     def _get_coin_value(self, pulse_count):
         """Get coin value based on pulse count, as this kiosk's acceptor is programmed
-        (₱1 = 3 pulses, ₱5 = 5 seen on the kiosk; each range allows one extra pulse)."""
+        (₱1 = 3 pulses, ₱5 = 5 seen on the kiosk; each range allows one extra pulse).
+        The old-design ₱5 coin sends 14 (measured 2026-10-22, 4 of 4 coins), so 13-15 is ₱5 too."""
         if 3 <= pulse_count <= 4:
             return 1
         elif 5 <= pulse_count <= 6:
+            return 5
+        elif 13 <= pulse_count <= 15:
             return 5
         elif 8 <= pulse_count <= 9:
             return 10
