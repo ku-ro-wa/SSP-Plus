@@ -133,6 +133,8 @@ class PrintProgress:
             if count is None:
                 print("Printer page count unavailable at the start of this job: "
                       "its sheets won't be followed (no pages done, CUPS decides how it ended)")
+            else:
+                print(f"Printer page count at the start of this job: {count}")
             self.plan = print_plan(items)
             self.start = count
             self.seen = 0 if count is not None else None

@@ -237,6 +237,8 @@ class PrinterThread(QThread):
 
         if expected_sheets is not None and self.progress is not None and self.progress.counting:
             seen = self._settled_sheets(expected_sheets)
+            print(f"Print job {job_id}: {seen if seen is not None else 'unknown'} of "
+                  f"{expected_sheets} sheets out by the printer's count (CUPS: {cups_says})")
             if seen is not None:
                 if seen >= expected_sheets:
                     return True
