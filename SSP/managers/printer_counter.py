@@ -67,6 +67,20 @@ def _usage_url(printer_name):
     return _urls[printer_name]
 
 
+_last_problem = None   # why the last read failed, so each new reason is logged once
+
+
+def _note(problem):
+    """Log why the count can't be read, once per distinct reason (a printer that
+    is off would otherwise fill app.log every few seconds). None: it worked."""
+    global _last_problem
+    if problem != _last_problem and problem is not None:
+        print(f"Printer page count unreadable: {problem}")
+    elif problem is None and _last_problem is not None:
+        print("Printer page count readable again")
+    _last_problem = problem
+
+
 def read_page_count(printer_name=None, timeout=TIMEOUT_SECONDS):
     """The printer's lifetime page count, or None when it can't be read."""
     try:
@@ -76,8 +90,12 @@ def read_page_count(printer_name=None, timeout=TIMEOUT_SECONDS):
             return None
         url = _usage_url(printer_name or config.printer_name)
         if not url:
+            _note(f"no IPP address for {printer_name or config.printer_name} in lpstat -v")
             return None
         with urllib.request.urlopen(url, timeout=timeout) as response:
-            return parse_total_impressions(response.read(1_000_000))
-    except Exception:
+            count = parse_total_impressions(response.read(1_000_000))
+        _note(None if count is not None else f"no TotalImpressions in {url}")
+        return count
+    except Exception as e:
+        _note(f"{type(e).__name__}: {e}")
         return None

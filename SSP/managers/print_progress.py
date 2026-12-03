@@ -130,6 +130,9 @@ class PrintProgress:
             if self.settle_pending:
                 # Any earlier cut's count must be taken before this job adds to it.
                 self.settle_pending(count)
+            if count is None:
+                print("Printer page count unavailable at the start of this job: "
+                      "its sheets won't be followed (no pages done, CUPS decides how it ended)")
             self.plan = print_plan(items)
             self.start = count
             self.seen = 0 if count is not None else None
