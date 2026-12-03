@@ -160,14 +160,3 @@ def test_filter_off_counts_falling_edges_with_debounce(make_gpio, monkeypatch):
         gpio._coin_pulse_detected(gpio.COIN_PIN, 0, 0)
         now[0] += 0.1
     assert gpio.coin_pulse_count == 5
-
-
-@pytest.mark.parametrize('pulses, unstocked', [(5, False), (8, False), (11, False), (13, True), (14, True), (15, True)])
-def test_only_the_old_p5_is_flagged_as_not_in_a_hopper(make_gpio, pulses, unstocked):
-    gpio = make_gpio(COIN_PULSE_FILTER='true')
-    flagged = []
-    gpio.unstocked_coin_inserted.connect(flagged.append)
-    for i in range(pulses):
-        pulse(gpio, i * 100, 50)
-    finish_coin(gpio)
-    assert flagged == ([5] if unstocked else [])

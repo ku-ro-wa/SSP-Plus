@@ -2,7 +2,7 @@ import os
 import shutil
 import time
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Tuple, List, Dict, Optional
 from PyQt5.QtCore import QObject, QThread, pyqtSignal
@@ -104,7 +104,6 @@ class CarriedCredit:
     payment_data: dict    # the job it was put in for, for the cancelled transaction row
     total_cost: float
     journal_id: Optional[str] = None  # its payment journal row (ADR 0011)
-    unstocked: Dict[int, int] = field(default_factory=dict)  # coins in `cash` that are not in a hopper
 
 
 # Screens a customer can be on while their Carried Credit is kept. Navigating
@@ -160,7 +159,6 @@ class GPIOPaymentThread(QThread):
 
         # Payment tracking attributes
         self.cash_received = {}
-        self.unstocked_coins = {}
         self.change_dispensed = {}
 
     def setup_gpio(self):
@@ -306,7 +304,6 @@ class PaymentModel(QObject):
         self.amount_received = 0
         self.payment_data = None
         self.cash_received = {}
-        self.unstocked_coins = {}
         self.payment_processing = False
         self.payment_ready = False
         self.gpio_thread = None
@@ -434,7 +431,6 @@ class PaymentModel(QObject):
         self.total_cost = payment_data['total_cost']
         self.amount_received = 0
         self.cash_received = {}
-        self.unstocked_coins = {}
         self.payment_ready = False
         self.digital_session = None
         self.digital_refund = None
@@ -474,7 +470,6 @@ class PaymentModel(QObject):
         # so connect only once: each extra connection credited every coin/bill again.
         if getattr(self, '_connected_gpio', None) is not self.persistent_gpio:
             self.persistent_gpio.coin_inserted.connect(self.on_coin_inserted)
-            self.persistent_gpio.unstocked_coin_inserted.connect(self.on_unstocked_coin_inserted)
             self.persistent_gpio.bill_inserted.connect(self.on_bill_inserted)
             self.persistent_gpio.payment_status.connect(self.payment_status_updated.emit)
             self._connected_gpio = self.persistent_gpio
@@ -534,18 +529,6 @@ class PaymentModel(QObject):
         self.amount_received_updated.emit(self.amount_received)
         self._update_payment_status()
         self.payment_status_updated.emit(f"P{coin_value} coin received")
-
-    def on_unstocked_coin_inserted(self, coin_value):
-        """A coin just credited that is not in the hopper (old-design P5): keep it out of
-        the hopper stock the inventory tracks."""
-        if not self.payment_ready:
-            return
-        self.unstocked_coins[coin_value] = self.unstocked_coins.get(coin_value, 0) + 1
-
-    @staticmethod
-    def _stocked(cash, unstocked):
-        """`cash` less the coins that never reached a hopper: what cash_inventory adds."""
-        return {d: n - (unstocked or {}).get(d, 0) for d, n in (cash or {}).items()}
 
     def on_bill_inserted(self, bill_value):
         """Handles bill insertion."""
@@ -696,7 +679,7 @@ class PaymentModel(QObject):
                 print(f"ERROR: Transaction {ref} was not logged; skipping inventory update")
                 conn.rollback()
                 return
-            for denom, count in self._stocked(self.cash_received, self.unstocked_coins).items():
+            for denom, count in (self.cash_received or {}).items():
                 if count > 0:
                     self.db_manager.adjust_cash_inventory(denom, count, 'bill' if denom >= 20 else 'coin',
                                                           commit=False)
@@ -814,7 +797,6 @@ class PaymentModel(QObject):
         # Reset payment state
         self.amount_received = 0
         self.cash_received = {}
-        self.unstocked_coins = {}
         self.payment_processing = False
         # Only the change path cleared this, so an exact payment (no change,
         # e.g. Vouchers covering the cost) left the next customer unable to complete.
@@ -842,13 +824,12 @@ class PaymentModel(QObject):
         if self.amount_received <= 0 or self._cash_committed or not self.payment_data:
             return
         self.carried_credit = CarriedCredit(
-            amount=int(self.amount_received), cash=dict(self.cash_received), unstocked=dict(self.unstocked_coins),
+            amount=int(self.amount_received), cash=dict(self.cash_received),
             payment_data=self.payment_data, total_cost=self.total_cost,
             journal_id=self.journal_id)
         print(f"Payment left unfinished: P{self.amount_received} kept as carried credit")
         self.amount_received = 0
         self.cash_received = {}
-        self.unstocked_coins = {}
         self.journal_id = None
 
     def _restore_carried_credit(self):
@@ -859,7 +840,6 @@ class PaymentModel(QObject):
             return
         self.amount_received = credit.amount
         self.cash_received = dict(credit.cash)
-        self.unstocked_coins = dict(credit.unstocked)
         self.journal_id = credit.journal_id
         print(f"Carried credit restored: P{credit.amount}")
         self.amount_received_updated.emit(self.amount_received)
@@ -995,7 +975,7 @@ class PaymentModel(QObject):
             try:
                 if not self.db_manager.log_transaction(transaction_data, commit=False):
                     raise RuntimeError("the cancelled transaction was not logged")
-                for denomination, count in self._stocked(credit.cash, credit.unstocked).items():
+                for denomination, count in (credit.cash or {}).items():
                     if count:
                         self.db_manager.adjust_cash_inventory(
                             int(denomination), int(count), 'bill' if denomination >= 20 else 'coin', commit=False)
@@ -1317,7 +1297,6 @@ class PaymentModel(QObject):
             self.amount_received = 0
             self.total_cost = 0
             self.cash_received = {}
-            self.unstocked_coins = {}
             self._clear_vouchers()
 
             # Reset payment data

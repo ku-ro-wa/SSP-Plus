@@ -41,7 +41,6 @@ PDF = os.path.join(os.path.dirname(__file__), '..', 'test_pdfs', 'Rootlocus-Plot
 
 class FakeAcceptors(QObject):
     coin_inserted = pyqtSignal(int)
-    unstocked_coin_inserted = pyqtSignal(int)
     bill_inserted = pyqtSignal(int)
     payment_status = pyqtSignal(str)
 
@@ -221,27 +220,6 @@ def logged_row(db):
     rows = db.get_transaction_history()
     assert len(rows) == 1
     return rows[0]
-
-
-def test_old_p5_coin_is_credited_but_not_added_to_the_p5_hopper(kiosk, db):
-    main_app, model = kiosk
-    stock_hoppers(db, ones=20, fives=20)
-    options = PrintOptionsModel()
-    options.set_items([PrintItem({'path': PDF}, [1])])
-    payment_data = options.get_payment_data()
-    payment_data['source'] = 'usb'
-    model.set_payment_data(payment_data)
-    model.on_enter()
-    total = int(payment_data['total_cost'])
-
-    main_app.acceptors.unstocked_coin_inserted.emit(5)  # old P5: not in the hopper...
-    main_app.acceptors.coin_inserted.emit(5)            # ...but credited
-    wait_for(lambda: {'voucher', 'thank_you'} & set(main_app.screens), "payment to finish")
-
-    assert model.cash_received == {5: 1}
-    inv = {(i['denomination'], i['type']): i['count'] for i in db.get_cash_inventory()}
-    assert inv[(5, 'coin')] == 20  # the old coin is not in the hopper, and no P5 change went out
-    assert total < 5 and inv[(1, 'coin')] == 20 - (5 - total)  # change came from the P1 hopper
 
 
 def test_reentering_payment_credits_each_coin_once(kiosk):
