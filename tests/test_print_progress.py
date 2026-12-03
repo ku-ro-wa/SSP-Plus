@@ -1,7 +1,8 @@
 # flake8: noqa: F811
 """
-Pages printed before a power cut (issue #182) and the boot-time cancel of print
-jobs left from before a restart (issue #181).
+Pages printed before a power cut (issue #182), the boot-time cancel of print
+jobs left from before a restart (issue #181), and the pages-done count on the
+thank-you screen (issue #186).
 
 The printer's lifetime page count is faked; the payment runs for real in
 SIM_MODE as in test_power_loss_recovery.py, and the "cut" is the print simply
@@ -25,6 +26,7 @@ from managers.print_progress import (  # noqa: E402
 )
 from managers.printer_counter import parse_total_impressions, usage_url_for  # noqa: E402
 from managers.printer_thread import PrinterThread  # noqa: E402
+from screens.thank_you.model import ThankYouModel  # noqa: E402
 from tests.test_payment_change_flow import (  # noqa: E402,F401
     db, kiosk, pay, qapp, sms, stock_hoppers,
 )
@@ -165,6 +167,8 @@ class TestPrintProgress:
         monkeypatch.setattr(pt.subprocess, 'run', cups.run)
 
         class Recorder:
+            counting = False
+
             def started(self, job_items):
                 order.append(('started', len(cups.submitted), len(job_items)))
 
@@ -174,6 +178,85 @@ class TestPrintProgress:
         PrinterThread(items, PRINTER, progress=Recorder()).run()
         assert order[0] == ('started', 0, 3)
         assert {('poll', n) for n in (1, 2, 3)} <= set(order)
+
+
+# ---- pages done on the thank-you screen (#186) -------------------------------------
+
+class TestPagesDone:
+    def test_progress_counts_without_a_payment_and_reports_only_changes(self):
+        counts = iter([50, 50, 51, 53])
+        progress = PrintProgress(None, None, read_count=lambda: next(counts))
+        progress.started([PrintItem({'path': 'a'}, [1, 2, 3], cost=6)])
+        assert (progress.counting, progress.total) == (True, 3)
+        assert [progress.poll() for _ in range(3)] == [None, 1, 3]
+
+    def test_an_unreadable_printer_reports_nothing(self):
+        progress = PrintProgress(None, None, read_count=lambda: None)
+        progress.started([PrintItem({'path': 'a'}, [1], cost=2)])
+        assert progress.counting is False and progress.poll() is None
+
+    def test_printer_thread_signals_the_start_and_each_change(self, qapp, items, monkeypatch, private_temp_dir):
+        cups = FakeCups()
+        monkeypatch.setattr(pt.subprocess, 'run', cups.run)
+        # The count goes up by one on each status check: the job's 12 sheets
+        # (3 pages x 2 copies, 3 pages, 1 page x 3) are out before the last file leaves the queue.
+        counter = iter(range(200, 300))
+        thread = PrinterThread(items, PRINTER, progress=PrintProgress(None, None, read_count=lambda: next(counter)))
+        done = []
+        thread.sheets_done.connect(lambda d, t: done.append((d, t)))
+
+        thread.run()
+
+        assert done[0] == (0, 12)
+        assert [d for d, _ in done] == sorted(d for d, _ in done)
+        assert done[-1] == (12, 12) and {t for _, t in done} == {12}
+
+    def test_no_count_means_no_signal(self, qapp, items, monkeypatch, private_temp_dir):
+        monkeypatch.setattr(pt.subprocess, 'run', FakeCups().run)
+        thread = PrinterThread(items, PRINTER, progress=PrintProgress(None, None, read_count=lambda: None))
+        done = []
+        thread.sheets_done.connect(lambda d, t: done.append(d))
+        thread.run()
+        assert done == []
+
+    @pytest.fixture
+    def screen(self, qapp):
+        model = ThankYouModel()
+        model.current_state = "waiting"
+        model.shown = []
+        model.status_updated.connect(lambda title, text: model.shown.append(text))
+        yield model
+        model.redirect_timer.stop()
+
+    def test_one_file(self, screen):
+        screen._on_file_started(1, 1)
+        screen._on_sheets_done(0, 10)
+        screen._on_sheets_done(4, 10)
+        screen.show_waiting_for_print()   # after the job is sent: keeps the count
+        assert screen.shown == ["Printing: 0 of 10 pages done", "Printing: 4 of 10 pages done",
+                                "Printing: 4 of 10 pages done"]
+
+    def test_several_files(self, screen):
+        screen._on_sheets_done(0, 10)
+        screen._on_file_started(3, 3)
+        screen._on_sheets_done(2, 10)
+        screen._on_file_started(2, 3)
+        assert screen.shown[1:] == ["Printing file 1 of 3 · 0 of 10 pages done",
+                                    "Printing file 1 of 3 · 2 of 10 pages done",
+                                    "Printing file 2 of 3 · 2 of 10 pages done"]
+
+    def test_a_finished_or_failed_screen_is_left_alone(self, screen):
+        screen.current_state = "completed"
+        screen._on_sheets_done(10, 10)
+        screen.current_state = "error"
+        screen._on_sheets_done(10, 10)
+        assert screen.shown == []
+
+    def test_a_new_print_starts_with_no_count(self, screen):
+        screen._on_sheets_done(10, 10)
+        screen.pages_text = ""   # on_enter resets it for the next customer
+        screen.show_waiting_for_print()
+        assert screen.shown[-1] == "Your document is being processed."
 
 
 # ---- recovery: what's owed ------------------------------------------------------------
