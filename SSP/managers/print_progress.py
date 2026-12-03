@@ -93,6 +93,8 @@ class PrintProgress:
     to call without a payment_ref or a readable printer, and never raises:
     printing goes on whatever happens here."""
 
+    START_READ_ATTEMPTS = 3
+
     def __init__(self, journal, payment_ref, read_count, settle_pending=None):
         self.journal = journal
         self.payment_ref = payment_ref
@@ -116,9 +118,15 @@ class PrintProgress:
         return bool(self.payment_ref) and self.journal is not None
 
     def started(self, items):
-        """Just before the first job is sent: save the plan and the printer's count."""
+        """Just before the first job is sent: save the plan and the printer's count.
+        Nothing is printing yet, so a read that fails is tried again
+        (START_READ_ATTEMPTS): without a starting count the job can't be followed."""
         try:
-            count = self.read_count()
+            count = None
+            for _ in range(self.START_READ_ATTEMPTS):
+                count = self.read_count()
+                if count is not None:
+                    break
             if self.settle_pending:
                 # Any earlier cut's count must be taken before this job adds to it.
                 self.settle_pending(count)

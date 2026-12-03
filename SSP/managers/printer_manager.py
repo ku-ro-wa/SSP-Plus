@@ -11,6 +11,9 @@ from PyQt5.QtCore import QObject, pyqtSignal
 from config import get_config
 from managers.printer_thread import PrinterThread
 
+# Seconds per read of the printer's page count from the printer thread.
+PRINT_THREAD_COUNT_TIMEOUT = 5
+
 
 class PrinterManager(QObject):
     """
@@ -87,7 +90,9 @@ class PrinterManager(QObject):
             name, db_path = self.printer_name, self.db_path or default_db_path()
             return PrintProgress(
                 PaymentJournal(db_path) if payment_ref else None, payment_ref,
-                read_count=lambda: read_page_count(name),
+                # Longer than the 2 s default: this is the printer thread, not the UI, and
+                # the printer's web page has taken 6.5 s to answer mid-print (2026-12-03).
+                read_count=lambda: read_page_count(name, timeout=PRINT_THREAD_COUNT_TIMEOUT),
                 settle_pending=lambda count: apply_printer_count_before_print(db_path, count))
         except Exception as e:
             print(f"WARNING: print progress not tracked: {e}")

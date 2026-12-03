@@ -255,16 +255,19 @@ class PrinterThread(QThread):
 
     def _settled_sheets(self, expected_sheets):
         """Sheets out by the printer's count, read again until it reaches
-        `expected_sheets` or COUNT_SETTLE_SECONDS pass. None if it can't be read."""
+        `expected_sheets` or COUNT_SETTLE_SECONDS pass. A read that fails is
+        retried in that time (the printer's web page sometimes takes seconds to
+        answer while it prints, kiosk 2026-12-03); None if no read answered."""
         waited = 0
+        seen = None
         while True:
             before = self.progress.seen
-            seen = self.progress.read_sheets()
-            if seen is None:
-                return None
-            if seen != before:
-                self.sheets_done.emit(seen, self.progress.total)
-            if seen >= expected_sheets or waited >= self.COUNT_SETTLE_SECONDS:
+            read = self.progress.read_sheets()
+            if read is not None:
+                seen = read
+                if seen != before:
+                    self.sheets_done.emit(seen, self.progress.total)
+            if (seen is not None and seen >= expected_sheets) or waited >= self.COUNT_SETTLE_SECONDS:
                 return seen
             time.sleep(self.COUNT_CHECK_INTERVAL)
             waited += self.COUNT_CHECK_INTERVAL

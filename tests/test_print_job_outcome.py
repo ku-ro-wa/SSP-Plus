@@ -203,6 +203,46 @@ class TestByPrinterCount:
         assert t.wait_for_print_completion(JOB, expected_sheets=5) is False
         assert "did not print" in t.failures[0]
 
+    def test_a_slow_read_is_retried_not_taken_as_no_count(self, monkeypatch):
+        # Kiosk 2026-12-03: one read of the printer's page took 6.5 s mid-print.
+        t = make_thread(monkeypatch, FakeCups(CANCELLED_246), Counter(1437, None, None, 1440))
+        assert t.wait_for_print_completion(JOB, expected_sheets=5) is False
+        assert "3 of 5 sheets" in t.failures[0]
+
+    def test_a_count_that_stops_answering_leaves_it_to_cups(self, monkeypatch):
+        # A reading from before the last sheets came out would fail a good print.
+        t = make_thread(monkeypatch, FakeCups(COMPLETED_245), Counter(1437, 1440, None))
+        assert t.wait_for_print_completion(JOB, expected_sheets=5) is True
+        assert t.failures == []
+
+
+class TestStartingCount:
+    """Without a starting count the job can't be followed at all (check 3 on the
+    kiosk, 2026-12-03: no "pages done"), so a failed first read is tried again."""
+
+    def test_a_failed_first_read_is_tried_again(self):
+        progress = PrintProgress(journal=None, payment_ref=None, read_count=Counter(None, None, 1437))
+        progress.started([PrintItem({'path': 'a'}, [1, 2], cost=2.0)])
+        assert progress.counting and progress.start == 1437
+
+    def test_gives_up_after_three_reads(self):
+        reads = []
+        progress = PrintProgress(journal=None, payment_ref=None,
+                                 read_count=lambda: reads.append(1))
+        progress.started([PrintItem({'path': 'a'}, [1], cost=1.0)])
+        assert not progress.counting and len(reads) == PrintProgress.START_READ_ATTEMPTS
+
+
+def test_the_printer_thread_reads_the_count_with_a_longer_timeout(monkeypatch):
+    import managers.printer_counter as counter
+    from managers.printer_manager import PRINT_THREAD_COUNT_TIMEOUT, PrinterManager
+    seen = []
+    monkeypatch.setattr(counter, 'read_page_count', lambda name, timeout=2.0: seen.append(timeout))
+    manager = PrinterManager.__new__(PrinterManager)
+    manager.printer_name, manager.db_path = PRINTER, None
+    manager._progress_for("ref").read_count()
+    assert seen == [PRINT_THREAD_COUNT_TIMEOUT] and PRINT_THREAD_COUNT_TIMEOUT > 2
+
     def test_second_file_needs_the_sheets_of_both(self, monkeypatch):
         # Two files of 2 sheets each: after file 1 (sent last), all 4 must be out.
         monkeypatch.setattr(pt.subprocess, 'run', FakeCups(COMPLETED_245).run)
