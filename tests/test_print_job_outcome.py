@@ -220,15 +220,25 @@ class TestStartingCount:
     """Without a starting count the job can't be followed at all (check 3 on the
     kiosk, 2026-12-03: no "pages done"), so a failed first read is tried again."""
 
-    def test_a_failed_first_read_is_tried_again(self):
-        progress = PrintProgress(journal=None, payment_ref=None, read_count=Counter(None, None, 1437))
+    def test_a_failed_first_read_is_tried_again_after_a_pause(self):
+        # Kiosk 2026-12-03: refused in the very second ipp-usb restarted.
+        slept = []
+        progress = PrintProgress(journal=None, payment_ref=None, read_count=Counter(None, None, 1437),
+                                 sleep=slept.append)
         progress.started([PrintItem({'path': 'a'}, [1, 2], cost=2.0)])
         assert progress.counting and progress.start == 1437
+        assert slept == [PrintProgress.START_READ_DELAY] * 2
+
+    def test_a_first_read_that_works_waits_for_nothing(self):
+        slept = []
+        progress = PrintProgress(journal=None, payment_ref=None, read_count=Counter(1437), sleep=slept.append)
+        progress.started([PrintItem({'path': 'a'}, [1], cost=1.0)])
+        assert progress.counting and slept == []
 
     def test_gives_up_after_three_reads(self):
         reads = []
         progress = PrintProgress(journal=None, payment_ref=None,
-                                 read_count=lambda: reads.append(1))
+                                 read_count=lambda: reads.append(1), sleep=lambda s: None)
         progress.started([PrintItem({'path': 'a'}, [1], cost=1.0)])
         assert not progress.counting and len(reads) == PrintProgress.START_READ_ATTEMPTS
 

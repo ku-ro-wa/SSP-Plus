@@ -16,6 +16,7 @@ Sheets printed N means the plan's first N sheets came out; what's owed is the
 price of the rest. Recovery (managers/payment_recovery.py) uses the printer's
 count when it can read it, else the last progress saved.
 """
+import time
 
 
 def page_prices(item):
@@ -94,12 +95,16 @@ class PrintProgress:
     printing goes on whatever happens here."""
 
     START_READ_ATTEMPTS = 3
+    # Between starting reads: on the kiosk (2026-12-03) the read was refused in the
+    # very second ipp-usb (re)started, so back-to-back retries all missed it.
+    START_READ_DELAY = 2.0
 
-    def __init__(self, journal, payment_ref, read_count, settle_pending=None):
+    def __init__(self, journal, payment_ref, read_count, settle_pending=None, sleep=time.sleep):
         self.journal = journal
         self.payment_ref = payment_ref
         self.read_count = read_count
         self.settle_pending = settle_pending   # payment_recovery.apply_printer_count_before_print
+        self.sleep = sleep
         self.plan = []
         self.start = None
         self.seen = None
@@ -120,10 +125,13 @@ class PrintProgress:
     def started(self, items):
         """Just before the first job is sent: save the plan and the printer's count.
         Nothing is printing yet, so a read that fails is tried again
-        (START_READ_ATTEMPTS): without a starting count the job can't be followed."""
+        (START_READ_ATTEMPTS, START_READ_DELAY apart): without a starting count
+        the job can't be followed."""
         try:
             count = None
-            for _ in range(self.START_READ_ATTEMPTS):
+            for attempt in range(self.START_READ_ATTEMPTS):
+                if attempt:
+                    self.sleep(self.START_READ_DELAY)
                 count = self.read_count()
                 if count is not None:
                     break

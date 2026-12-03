@@ -36,6 +36,12 @@ from tests.test_printer_thread_items import (  # noqa: E402,F401
 
 REPO = Path(__file__).resolve().parent.parent
 
+
+@pytest.fixture(autouse=True)
+def no_start_read_pause(monkeypatch):
+    """An unreadable printer is retried START_READ_DELAY apart; not in these tests."""
+    monkeypatch.setattr(PrintProgress, 'START_READ_DELAY', 0)
+
 # Trimmed from the kiosk's HP Smart Tank 660-670, 2026-12-01
 USAGE_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <pudyn:ProductUsageDyn xmlns:dd="http://www.hp.com/schemas/imaging/con/dictionaries/1.0/"
