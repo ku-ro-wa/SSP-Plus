@@ -76,6 +76,22 @@ def test_a_clean_run_leaves_just_its_two_markers_and_runs_append(tmp_path):
                                (second, "started"), (second, "event loop ended")]
 
 
+def test_sigusr1_dumps_every_stack_and_the_app_keeps_running(tmp_path):
+    # For a hang: the dump shows where the main thread is, and the process carries on.
+    pid, code, lines = _run_child(tmp_path, """
+        import signal
+        def stuck_here():
+            os.kill(os.getpid(), signal.SIGUSR1)
+        stuck_here()
+        crash_log.mark_crash_log("event loop ended")
+    """)
+
+    assert code == 0
+    assert _markers(lines) == [(pid, "started"), (pid, "event loop ended")]
+    assert any("stuck_here" in line for line in lines)
+    assert not any("Fatal Python error" in line for line in lines)
+
+
 def test_marking_never_raises_without_a_usable_file(tmp_path, monkeypatch):
     monkeypatch.setattr(crash_log, "_crash_file", None)
     crash_log.mark_crash_log("event loop ended")  # not enabled: nothing to write

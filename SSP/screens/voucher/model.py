@@ -26,6 +26,7 @@ class VoucherModel:
     PARTIAL_REFUND = "partial_refund"  # some of a multi-file print didn't print (#119)
     DIGITAL_REFUND = "digital_refund"  # a paid-for digital copy that couldn't be made
     INTERRUPTED = "interrupted"  # an operator settling an Interrupted Payment (ADR 0011)
+    CANCELLED = "cancelled"  # the customer cancelled printing (ADR 0013)
 
     def __init__(self):
         self.clear()
@@ -39,6 +40,8 @@ class VoucherModel:
         self.expires_at = None
         self.printed_files = 0   # PARTIAL_REFUND only: "<k> of <n> files printed"
         self.total_files = 0
+        self.printed_sheets = None   # CANCELLED only: pages out by the printer's count, None unknown
+        self.total_sheets = 0
 
     # ---- loading --------------------------------------------------------
 
@@ -46,6 +49,12 @@ class VoucherModel:
         """For PARTIAL_REFUND; call after set_voucher()/set_failure()."""
         self.printed_files = printed
         self.total_files = total
+
+    def set_sheet_counts(self, printed, total):
+        """For CANCELLED; `printed` None when the printer's count couldn't be read.
+        Call after set_voucher()/set_failure()."""
+        self.printed_sheets = printed
+        self.total_sheets = total
 
     def set_voucher(self, voucher, reason=CHANGE):
         """Show a successfully issued voucher (an IssuedVoucher)."""
@@ -81,6 +90,8 @@ class VoucherModel:
             return "Sorry, your print failed"
         if self.reason == self.PARTIAL_REFUND:
             return "Some of your files didn't print"
+        if self.reason == self.CANCELLED:
+            return "Printing cancelled"
         if self.reason in (self.DIGITAL_REFUND, self.INTERRUPTED):
             return "Here's your refund voucher"
         return "Here's your voucher" if self.reason == self.UNSPENT else "Here's your change voucher"
@@ -98,6 +109,13 @@ class VoucherModel:
                 return (f"{done} We couldn't issue a refund voucher for the rest, worth {amount}. "
                         f"Please contact the attendant and mention this amount.")
             return f"{done} We've issued a refund voucher worth {amount} for the rest."
+        if self.reason == self.CANCELLED:
+            done = (f"{self.printed_sheets} of {self.total_sheets} pages printed. "
+                    if self.printed_sheets is not None else "")
+            if self.state == self.FAILED:
+                return (f"{done}We couldn't issue a voucher for the pages that didn't print, "
+                        f"worth {amount}. Please contact the attendant and mention this amount.")
+            return f"{done}We've issued a voucher worth {amount} for the pages that didn't print."
         if self.reason == self.DIGITAL_REFUND:
             if self.state == self.FAILED:
                 return (

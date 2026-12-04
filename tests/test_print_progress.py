@@ -36,6 +36,12 @@ from tests.test_printer_thread_items import (  # noqa: E402,F401
 
 REPO = Path(__file__).resolve().parent.parent
 
+
+@pytest.fixture(autouse=True)
+def no_start_read_pause(monkeypatch):
+    """An unreadable printer is retried START_READ_DELAY apart; not in these tests."""
+    monkeypatch.setattr(PrintProgress, 'START_READ_DELAY', 0)
+
 # Trimmed from the kiosk's HP Smart Tank 660-670, 2026-12-01
 USAGE_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <pudyn:ProductUsageDyn xmlns:dd="http://www.hp.com/schemas/imaging/con/dictionaries/1.0/"
@@ -78,6 +84,38 @@ class TestPrinterCounter:
         monkeypatch.setenv('SIM_MODE', 'false')
         monkeypatch.setattr(printer_counter, '_usage_url', lambda name: "http://127.0.0.1:9/DevMgmt/x.xml")
         assert printer_counter.read_page_count(PRINTER, timeout=0.5) is None
+
+    def test_why_it_cant_be_read_is_logged_once_per_reason(self, monkeypatch, capsys):
+        # Kiosk 2026-12-03: the running app never got a count and said nothing about why.
+        monkeypatch.setenv('SIM_MODE', 'false')
+        monkeypatch.setattr(printer_counter, '_last_problem', None)
+        monkeypatch.setattr(printer_counter, '_usage_url', lambda name: "http://127.0.0.1:9/DevMgmt/x.xml")
+        for _ in range(3):
+            printer_counter.read_page_count(PRINTER, timeout=0.5)
+        logged = [line for line in capsys.readouterr().out.splitlines() if "page count" in line]
+        assert len(logged) == 1 and logged[0].startswith("Printer page count unreadable: ")
+
+        monkeypatch.setattr(printer_counter, '_usage_url', lambda name: None)
+        printer_counter.read_page_count(PRINTER)
+        assert "no IPP address" in capsys.readouterr().out
+
+    def test_coming_back_is_logged(self, monkeypatch, capsys):
+        monkeypatch.setenv('SIM_MODE', 'false')
+        monkeypatch.setattr(printer_counter, '_last_problem', "URLError: refused")
+        monkeypatch.setattr(printer_counter, '_usage_url', lambda name: "http://printer/x.xml")
+
+        class Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n):
+                return USAGE_XML
+        monkeypatch.setattr(printer_counter.urllib.request, 'urlopen', lambda url, timeout: Response())
+        assert printer_counter.read_page_count(PRINTER) == 1352
+        assert "Printer page count readable again" in capsys.readouterr().out
 
 
 # ---- the print plan ---------------------------------------------------------------
@@ -174,6 +212,9 @@ class TestPrintProgress:
 
             def poll(self):
                 order.append(('poll', len(cups.submitted)))
+
+            def sheets_through(self, position):
+                return 0
 
         PrinterThread(items, PRINTER, progress=Recorder()).run()
         assert order[0] == ('started', 0, 3)

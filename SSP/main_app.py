@@ -57,7 +57,10 @@ from managers.kiosk_status import (SETTING_LAST_SEEN, SETTING_PRINTER_AT, SETTIN
 from managers.session_manager import SessionManager
 from database.db_manager import DatabaseManager
 from managers.sms_manager import cleanup_sms
-from managers.print_refund import record_print_success, refund_failed_print, refund_partly_printed
+from managers.print_progress import print_plan, sheets_of_printed_files
+from managers.print_refund import (
+    record_print_success, refund_cancelled_print, refund_failed_print, refund_partly_printed,
+)
 from managers.payment_recovery import mark_clean_exit, startup_recovery
 from screens.voucher.model import VoucherModel
 from managers.persistent_gpio import cleanup_persistent_gpio
@@ -312,6 +315,7 @@ class PrintingSystemApp(QMainWindow):
         self.printer_manager.print_job_failed.connect(self.on_print_failed)
         self.printer_manager.print_job_waiting.connect(self.on_print_waiting)
         self.printer_manager.paper_empty.connect(self.on_printer_paper_empty)
+        self.printer_manager.print_job_cancelled.connect(self.on_print_cancelled)
         print("DEBUG: Printer manager signals connected successfully with QueuedConnection")
 
         # Signal connection established successfully
@@ -904,6 +908,71 @@ class PrintingSystemApp(QMainWindow):
                 self.thank_you_screen.show_printing_error(error_message)
         else:
             print(f"⚠️ Print failed on wrong screen. Error: {error_message}")
+
+    def on_print_cancelled(self, sheets_out):
+        """The customer cancelled printing and the printer has stopped (ADR 0013).
+        `sheets_out`: sheets out by the printer's count, -1 unknown. Takes the paper
+        off, refunds the sheets that didn't come out as a Voucher (status `cancelled`)
+        and shows it. No SMS and no error_log row: nothing is wrong with the kiosk."""
+        print(f"Print cancelled by the customer ({sheets_out if sheets_out >= 0 else 'unknown'} sheets out)")
+        self._paper_empty_reported = False
+        job = getattr(self, 'current_print_job', None) or {}
+        self.current_print_job = None
+        items = job.get('items') or []
+        plan = print_plan(items)
+        sheets = sheets_out if sheets_out >= 0 else None
+        printed = list(job.get('printed') or [])
+        current = job.get('current_position')
+
+        self._take_paper_for_cancel(items, plan, sheets, printed, current)
+
+        outcome = None
+        ref = job.get('payment_ref')
+        if ref:
+            try:
+                outcome = refund_cancelled_print(
+                    self.payment_screen.model.db_manager, ref, plan, sheets, current, printed,
+                    already_refunded=job.get('digital_fee_refunded', 0))
+            except Exception as e:
+                print(f"CRITICAL: refund for cancelled print {ref} errored: {e}")
+
+        def to_idle():
+            self.show_screen('idle')
+        counts = (sheets, len(plan))
+        try:
+            if outcome is not None and outcome.voucher:
+                self.voucher_screen.show_issued(outcome.voucher, reason=VoucherModel.CANCELLED,
+                                                on_continue=to_idle, sheet_counts=counts)
+                self.show_screen('voucher')
+                return
+            if outcome is not None and outcome.voucher_failed:
+                self.voucher_screen.show_failure(outcome.amount, reason=VoucherModel.CANCELLED,
+                                                 on_continue=to_idle, sheet_counts=counts)
+                self.show_screen('voucher')
+                return
+        except Exception as e:
+            print(f"CRITICAL: could not show the cancel voucher: {e}")
+        # Nothing to give back (every sheet came out, or nothing was owed).
+        if self.stacked_widget.currentWidget() != self.thank_you_screen:
+            self.show_screen('thank_you')
+        self.thank_you_screen.show_cancelled()
+
+    def _take_paper_for_cancel(self, items, plan, sheets, printed, current):
+        """Paper used by a cancelled job beyond the files already taken off (on_file_printed):
+        the sheets out by the printer's count, else the whole file that was printing, plus
+        one for the blank sheet the printer may feed after a cancel (kiosk job 248).
+        One sheet too many at worst closes the kiosk a sheet early."""
+        in_flight = current is not None and current not in printed
+        if sheets is not None:
+            used = max(0, sheets - sheets_of_printed_files(plan, printed))
+        elif in_flight and 0 < current <= len(items):
+            used = items[current - 1].sheets
+        else:
+            used = 0
+        if in_flight:
+            used += 1
+        if used:
+            self._update_paper_count_after_print(used)
 
     def _refund_failed_print(self, error_message):
         """Move the paid transaction to print_failed and issue a refund Voucher.

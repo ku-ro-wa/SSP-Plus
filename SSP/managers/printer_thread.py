@@ -1,9 +1,10 @@
 import os
 import subprocess
 import tempfile
+import threading
 import time
 from PyQt5.QtCore import QThread, pyqtSignal
-from managers.printer_ipp import MEDIA_EMPTY_REASONS, has_reason, ipp_reasons
+from managers.printer_ipp import MEDIA_EMPTY_REASONS, cups_job_state, has_reason, ipp_reasons
 from managers.sms_manager import send_no_paper_sms
 
 try:
@@ -23,6 +24,10 @@ def parse_printer_alerts(lpstat_output):
                 return []
             return alerts_text.split()
     return []
+
+
+# What waiting on a job gives when the customer cancelled it (ADR 0013).
+CANCELLED = "cancelled"
 
 
 def remove_temp_pdf(path):
@@ -47,6 +52,16 @@ class PrinterThread(QThread):
     print_waiting = pyqtSignal()
     paper_empty = pyqtSignal()  # the printer itself says the tray is empty (sent just before print_failed)
     sheets_done = pyqtSignal(int, int)     # sheets out so far, sheets in the job: by the printer's count (#186)
+    # The customer cancelled (request_cancel) and the printer has stopped: sheets out by
+    # the printer's count, or -1 when it couldn't be read (ADR 0013). Instead of
+    # print_success/print_failed.
+    print_cancelled = pyqtSignal(int)
+
+    # After a cancel, the printer finishes the sheet it has started (kiosk job 248):
+    # the count has settled once it hasn't moved for CANCEL_SETTLE_SECONDS, read at
+    # most CANCEL_MAX_SECONDS.
+    CANCEL_SETTLE_SECONDS = 10
+    CANCEL_MAX_SECONDS = 60
 
     def __init__(self, items, printer_name, progress=None):
         super().__init__()
@@ -56,6 +71,17 @@ class PrinterThread(QThread):
         # managers/print_progress.PrintProgress: the printer's page count in the
         # payment journal, for a power cut mid-print (#182). None: not tracked.
         self.progress = progress
+        self._cancel = threading.Event()
+
+    def request_cancel(self):
+        """From the UI thread: stop the job printing now, send no more files, and
+        end with print_cancelled once the printer has stopped. Too late (the job
+        already ended) does nothing."""
+        self._cancel.set()
+
+    @property
+    def cancel_requested(self):
+        return self._cancel.is_set()
 
     def run(self):
         sim_mode = os.getenv('SIM_MODE', 'false').lower() in ('true', '1', 'yes')
@@ -88,6 +114,10 @@ class PrinterThread(QThread):
 
         try:
             for position in range(total, 0, -1):
+                if self.cancel_requested:
+                    # Between files: nothing is printing, so nothing to stop.
+                    self._end_cancelled(None)
+                    return
                 item = self.items[position - 1]
                 temp_path = self.temp_pdfs[position]
                 if not self._print_item(position, total, item, temp_path, sim_mode):
@@ -115,7 +145,12 @@ class PrinterThread(QThread):
 
         if sim_mode:
             print(f"[SIM] Skipping CUPS submission. Would run: {' '.join(command)}")
-            time.sleep(1)
+            # Long enough to try Cancel printing in make run-sim (1 s a sheet, at most 10 s).
+            for _ in range(min(max(1, item.sheets), 10) * 4):
+                if self.cancel_requested:
+                    self._end_cancelled(None)
+                    return False
+                time.sleep(0.25)
             return True
 
         # No timeout — large jobs can take a long time to spool
@@ -130,12 +165,57 @@ class PrinterThread(QThread):
             return False
 
         self.print_waiting.emit()
-        if not self.wait_for_print_completion(job_id):
+        expected = self.progress.sheets_through(position) if self.progress is not None else None
+        outcome = self.wait_for_print_completion(job_id, expected_sheets=expected)
+        if outcome == CANCELLED:
+            self._cancel_cups_job(job_id)
+            self._end_cancelled(job_id)
+            return False
+        if not outcome:
             # The job was reported failed (and the customer refunded), so
             # it must not print later once the fault is cleared.
             self._cancel_cups_job(job_id)
             return False
         return True
+
+    def _end_cancelled(self, job_id):
+        """The customer cancelled: wait for the printer to stop, then report the
+        sheets out. `job_id`: the job that was printing and has been cancelled
+        (None: nothing was)."""
+        sheets = self._sheets_after_cancel(job_id)
+        print(f"Print cancelled by the customer: "
+              f"{'unknown' if sheets is None else sheets} of "
+              f"{self.progress.total if self.progress is not None else '?'} sheets out")
+        self.print_cancelled.emit(-1 if sheets is None else sheets)
+
+    def _sheets_after_cancel(self, job_id):
+        """Sheets out once the printer has stopped, by its count, or None. With no
+        count, waits (at most CANCEL_MAX_SECONDS) for the job to leave the queue."""
+        counting = self.progress is not None and self.progress.counting
+        if job_id is None:
+            if not counting:
+                return None
+            read = self.progress.read_sheets()
+            return read if read is not None else self.progress.seen
+        waited = 0
+        if not counting:
+            while waited < self.CANCEL_MAX_SECONDS and self._check_cups_job_status(job_id):
+                time.sleep(self.COUNT_CHECK_INTERVAL)
+                waited += self.COUNT_CHECK_INTERVAL
+            return None
+        seen, still_for = None, 0
+        while True:
+            read = self.progress.read_sheets()
+            if read is not None and read != seen:
+                self.sheets_done.emit(read, self.progress.total)
+                seen, still_for = read, 0
+            if seen is not None and still_for >= self.CANCEL_SETTLE_SECONDS:
+                return seen
+            if waited >= self.CANCEL_MAX_SECONDS:
+                return seen
+            time.sleep(self.COUNT_CHECK_INTERVAL)
+            waited += self.COUNT_CHECK_INTERVAL
+            still_for += self.COUNT_CHECK_INTERVAL
 
     def _cleanup_pending(self):
         """Delete the temporary PDFs of items that were not printed."""
@@ -214,7 +294,68 @@ class PrinterThread(QThread):
         finally:
             original_doc.close()
 
-    def wait_for_print_completion(self, job_id):
+    # After the job leaves the queue, how long the printer's count may take to catch up
+    # with its last sheet (on the kiosk it lands within a few seconds).
+    COUNT_SETTLE_SECONDS = 15
+    COUNT_CHECK_INTERVAL = 3
+
+    def wait_for_print_completion(self, job_id, expected_sheets=None):
+        """True once the job has left the queue and printed. A job gone from the
+        queue may have been cancelled or aborted instead (ADR 0013), so that is
+        confirmed by _confirm_printed(); False means print_failed was emitted.
+        CANCELLED: the customer cancelled while it printed (nothing emitted yet)."""
+        waited = self._wait_for_queue(job_id)
+        if waited == CANCELLED or not waited:
+            return waited
+        return self._confirm_printed(job_id, expected_sheets)
+
+    def _confirm_printed(self, job_id, expected_sheets):
+        """The job has left the queue: did it print? The printer's own count decides
+        when it can be read (every sheet of the plan up to this file out); CUPS' job
+        state when it can't. Neither known: printed, as before ADR 0013."""
+        state = cups_job_state(job_id)
+        cups_says = state.describe() if state else "no answer"
+
+        if expected_sheets is not None and self.progress is not None and self.progress.counting:
+            seen = self._settled_sheets(expected_sheets)
+            print(f"Print job {job_id}: {seen if seen is not None else 'unknown'} of "
+                  f"{expected_sheets} sheets out by the printer's count (CUPS: {cups_says})")
+            if seen is not None:
+                if seen >= expected_sheets:
+                    return True
+                self.print_failed.emit(
+                    f"Print job {job_id} ended with {seen} of {expected_sheets} sheets out "
+                    f"by the printer's count (CUPS: {cups_says})")
+                return False
+
+        if state is None or not state.finished:
+            print(f"Could not confirm how print job {job_id} ended (CUPS: {cups_says}); counting it as printed")
+            return True
+        if state.printed:
+            return True
+        self.print_failed.emit(f"Print job {job_id} did not print (CUPS: {cups_says})")
+        return False
+
+    def _settled_sheets(self, expected_sheets):
+        """Sheets out by the printer's count, read again until it reaches
+        `expected_sheets` or COUNT_SETTLE_SECONDS pass. A read that fails is
+        retried in that time (the printer's web page sometimes takes seconds to
+        answer while it prints, kiosk 2026-12-03); None if no read answered."""
+        waited = 0
+        seen = None
+        while True:
+            before = self.progress.seen
+            read = self.progress.read_sheets()
+            if read is not None:
+                seen = read
+                if seen != before:
+                    self.sheets_done.emit(seen, self.progress.total)
+            if (seen is not None and seen >= expected_sheets) or waited >= self.COUNT_SETTLE_SECONDS:
+                return seen
+            time.sleep(self.COUNT_CHECK_INTERVAL)
+            waited += self.COUNT_CHECK_INTERVAL
+
+    def _wait_for_queue(self, job_id):
         min_print_time = 15       # Enforce minimum to avoid false-positive completion at startup
         post_completion_wait = 5  # Buffer period after job disappears from queue
         check_interval = 3
@@ -231,10 +372,13 @@ class PrinterThread(QThread):
         media_empty_sms_sent = False
         tray_empty_since = None
 
-        time.sleep(initial_startup_delay)
+        if self._pause(initial_startup_delay):
+            return CANCELLED
         elapsed_time += initial_startup_delay
 
         while True:
+            if self.cancel_requested:
+                return CANCELLED
             try:
                 target_printer = self.printer_name
                 printer_actively_printing = False
@@ -300,14 +444,14 @@ class PrinterThread(QThread):
                         self.paper_empty.emit()
                         self.print_failed.emit(f"No paper detected on {target_printer}")
                         return False
-                    time.sleep(check_interval)
+                    self._pause(check_interval)
                     elapsed_time += check_interval
                     continue
                 tray_empty_since = None
 
                 if not printer_actively_printing and not cups_job_still_active:
                     if elapsed_time < min_print_time:
-                        time.sleep(check_interval)
+                        self._pause(check_interval)
                         elapsed_time += check_interval
                         continue
 
@@ -318,13 +462,25 @@ class PrinterThread(QThread):
                 else:
                     completion_time = None
 
-                time.sleep(check_interval)
+                self._pause(check_interval)
                 elapsed_time += check_interval
 
             except Exception as e:
                 print(f"Error checking print status: {e}")
-                time.sleep(check_interval)
+                self._pause(check_interval)
                 elapsed_time += check_interval
+
+    def _pause(self, seconds):
+        """Sleep, waking early for a cancel (a customer waiting on Cancel printing
+        shouldn't watch another sheet come out). True if cancelled."""
+        step = 0.25
+        left = seconds
+        while left > 0:
+            if self.cancel_requested:
+                return True
+            time.sleep(min(step, left))
+            left -= step
+        return self.cancel_requested
 
     @staticmethod
     def _without_stale_tray_alerts(alerts, printer_name):

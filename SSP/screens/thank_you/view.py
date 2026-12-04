@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QHBoxLayout
 from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.theme import COLORS, FONT
-from ui.widgets import DangerButton, Header
+from ui.widgets import DangerButton, Header, SecondaryButton
 
 
 class ThankYouScreenView(QWidget):
@@ -10,6 +10,7 @@ class ThankYouScreenView(QWidget):
 
     # Signals for user interactions
     admin_override_clicked = pyqtSignal()
+    cancel_printing_clicked = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -53,9 +54,17 @@ class ThankYouScreenView(QWidget):
         self.admin_override_button.clicked.connect(self.admin_override_clicked.emit)
         self.admin_override_button.hide()
 
+        # --- Cancel printing (ADR 0013): while a job prints, until its last sheet ---
+        self.cancel_printing_button = SecondaryButton("Cancel printing")
+        self.cancel_printing_button.setMinimumHeight(56)
+        self.cancel_printing_button.setMinimumWidth(240)
+        self.cancel_printing_button.clicked.connect(self.cancel_printing_clicked.emit)
+        self.cancel_printing_button.hide()
+
         button_layout = QHBoxLayout()
         button_layout.addStretch()
         button_layout.addWidget(self.admin_override_button)
+        button_layout.addWidget(self.cancel_printing_button)
         button_layout.addStretch()
 
         body_layout.addStretch(1)
@@ -78,3 +87,6 @@ class ThankYouScreenView(QWidget):
     def hide_admin_override_button(self):
         """Hides the admin override button."""
         self.admin_override_button.hide()
+
+    def set_cancel_printing_visible(self, visible):
+        self.cancel_printing_button.setVisible(visible)

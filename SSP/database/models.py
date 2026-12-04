@@ -138,6 +138,9 @@ def migrate_transaction_files(conn):
         if not cursor.fetchall():
             return
         _add_column_if_missing(cursor, 'transactions', 'file_count', 'INTEGER NOT NULL DEFAULT 1')
+        # A `cancelled` print's revenue: the price of the sheets that came out (ADR 0013).
+        # NULL for every other status, whose revenue follows from the status.
+        _add_column_if_missing(cursor, 'transactions', 'revenue', 'REAL')
         cursor.execute('''
         CREATE TABLE IF NOT EXISTS transaction_files (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -203,7 +203,7 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
             return None
 
     def update_transaction_outcome(self, payment_ref, status, from_status=None,
-                                   voucher_issued=None, error_message=None, commit=True):
+                                   voucher_issued=None, error_message=None, commit=True, revenue=None):
         """Record a settled transaction's print outcome, found by payment_ref.
         With `from_status`, only a row still in that status changes, so an
         outcome is applied at most once. Returns True if a row changed. With
@@ -218,6 +218,9 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
             if error_message is not None:
                 sets.append("error_message = ?")
                 params.append(error_message)
+            if revenue is not None:
+                sets.append("revenue = ?")
+                params.append(revenue)
             query = f"UPDATE transactions SET {', '.join(sets)} WHERE payment_ref = ?"
             params.append(payment_ref)
             if from_status is not None:
@@ -847,7 +850,8 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
     # --- NEW: Admin Dashboard accounting aggregates (issue #15) ---
     def get_accounting_summary(self, since=None):
         """Per-Source revenue (sum of total_cost) and transaction count for
-        completed transactions (plus the printed files of partly_printed ones), optionally scoped to timestamp >= `since`.
+        completed transactions (plus the printed files of partly_printed ones, and the
+        printed sheets of cancelled ones, ADR 0013), optionally scoped to timestamp >= `since`.
         Always returns one row per canonical Source (see CONTEXT.md's
         Source term), zero-filled for a source with no matching rows in
         the window, in a fixed order — so the accounting page's table
@@ -862,10 +866,12 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
             query = (
                 "SELECT source, COALESCE(SUM(CASE "
                 "WHEN status = 'completed' THEN total_cost "
+                "WHEN status = 'cancelled' THEN COALESCE(revenue, 0) "
                 "ELSE (SELECT COALESCE(SUM(f.cost), 0) FROM transaction_files f "
                 "WHERE f.payment_ref = transactions.payment_ref AND f.status = 'printed') END), 0) AS revenue, "
                 "COUNT(*) AS transaction_count "
-                "FROM transactions WHERE status IN ('completed', 'partly_printed') AND source IS NOT NULL"
+                "FROM transactions WHERE status IN ('completed', 'partly_printed', 'cancelled') "
+                "AND source IS NOT NULL"
             )
             params = []
             if since is not None:
@@ -888,6 +894,7 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
         Applied (issue #28), summed over the same completed transactions as
         get_accounting_summary; Voucher value issued also counts abandoned
         payments (cancelled_partial_payment), whose cash became a Voucher.
+        A customer-cancelled print (`cancelled`, ADR 0013) counts like partly_printed.
         An `interrupted` payment (ADR 0011) counts like print_failed: its
         coins came out and its Vouchers were Applied, but it isn't revenue.
         Optionally scoped to timestamp >= `since`. Rows logged before #23 have
@@ -898,13 +905,13 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
         try:
             cursor = self.conn.cursor()
             query = (
-                "SELECT COALESCE(SUM(CASE WHEN status IN ('completed', 'partly_printed', 'print_failed', "
+                "SELECT COALESCE(SUM(CASE WHEN status IN ('completed', 'partly_printed', 'cancelled', 'print_failed', "
                 "'digital_failed', 'interrupted') THEN change_dispensed END), 0) AS change_dispensed, "
                 "COALESCE(SUM(voucher_issued), 0) AS voucher_issued, "
-                "COALESCE(SUM(CASE WHEN status IN ('completed', 'partly_printed', 'print_failed', "
+                "COALESCE(SUM(CASE WHEN status IN ('completed', 'partly_printed', 'cancelled', 'print_failed', "
                 "'digital_failed', 'interrupted') THEN voucher_applied END), 0) AS voucher_applied "
                 "FROM transactions WHERE status IN "
-                "('completed', 'partly_printed', 'print_failed', 'digital_failed', "
+                "('completed', 'partly_printed', 'cancelled', 'print_failed', 'digital_failed', "
                 "'cancelled_partial_payment', 'interrupted')"
             )
             params = []

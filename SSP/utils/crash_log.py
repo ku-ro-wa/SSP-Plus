@@ -14,9 +14,15 @@
 # hooks). A dump below a run's "event loop ended" line happened after the app
 # had closed; one below only its "started" line happened while it was running.
 # The pid matches app.log's "===== start pid N =====".
+#
+# A hang leaves no dump at all, so SIGUSR1 also writes every thread's stack
+# here, without stopping the app: `pkill -USR1 -f main_app.py` on a frozen
+# kiosk shows what the main thread is stuck in. Such a dump starts straight
+# with "Thread 0x..."; a crash's starts with "Fatal Python error".
 
 import faulthandler
 import os
+import signal
 import time
 
 CRASH_LOG_NAME = "crash.log"
@@ -45,4 +51,6 @@ def enable_crash_log(log_dir):
     _crash_file = open(os.path.join(log_dir, CRASH_LOG_NAME), "a", encoding="utf-8")
     mark_crash_log("started")
     faulthandler.enable(file=_crash_file, all_threads=True)
+    if hasattr(signal, "SIGUSR1"):  # not on Windows
+        faulthandler.register(signal.SIGUSR1, file=_crash_file, all_threads=True)
     return _crash_file.name
