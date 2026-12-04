@@ -7,7 +7,7 @@ from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.icons import icon
 from ui.theme import COLORS, FONT
-from ui.widgets import Card, Header, LowChangeBanner, ReaderHint, SecondaryButton, StatusBanner
+from ui.widgets import Card, Header, LowChangeBanner, READER_HINT_NO_KEYPAD, ReaderHint, SecondaryButton, StatusBanner
 
 
 HOMEPAGE_CARD_HEIGHT = 170
@@ -54,27 +54,21 @@ class HomepageScreenView(QWidget):
         admin_row.addWidget(self.admin_button)
         outer_layout.addWidget(admin_footer)
 
-        title = QLabel("Select Upload Method")
+        title = QLabel("How would you like to start?")
         title.setAlignment(Qt.AlignCenter)
         title.setStyleSheet(f"color: {COLORS['text']}; font-size: {FONT['size_xl']}px; font-weight: 700;")
 
-        subtitle = QLabel("Please select the desired file upload method or the scanning function.")
-        subtitle.setAlignment(Qt.AlignCenter)
-        subtitle.setWordWrap(True)
-        subtitle.setStyleSheet(f"color: {COLORS['text_secondary']}; font-size: {FONT['size_lg']}px;")
-
-        disclaimer = QLabel("Disclaimer: This kiosk only accepts files in the PDF format.")
+        disclaimer = QLabel("Files must be PDFs.")
         disclaimer.setAlignment(Qt.AlignCenter)
-        disclaimer.setStyleSheet(f"color: {COLORS['text_muted']}; font-size: {FONT['size_sm']}px; font-weight: 600;")
+        disclaimer.setStyleSheet(f"color: {COLORS['text_secondary']}; font-size: {FONT['size_md']}px; font-weight: 600;")
 
-        self.reader_hint = ReaderHint()
+        self.reader_hint = ReaderHint(text=READER_HINT_NO_KEYPAD)
         self.status_banner = StatusBanner()
         self.low_change_banner = LowChangeBanner()
 
         fg_layout.addStretch(1)
         fg_layout.addWidget(title)
         fg_layout.addSpacing(8)
-        fg_layout.addWidget(subtitle)
         fg_layout.addWidget(disclaimer)
         fg_layout.addSpacing(8)
         fg_layout.addWidget(self.reader_hint)
@@ -83,12 +77,12 @@ class HomepageScreenView(QWidget):
         fg_layout.addStretch(1)
 
         # Cards: 2x2 grid.
-        self.usb_card = Card('usb', "USB", "Upload files via USB.", icon_name='usb')
+        self.usb_card = Card('usb', "USB", "Print from a USB flash drive.", icon_name='usb')
         # Descriptions naming the network and address come from set_intake_details().
-        self.wifi_card = Card('wifi', "WiFi", "Upload from your phone over Wi-Fi.", icon_name='wifi')
+        self.wifi_card = Card('wifi', "Wi-Fi", "Upload from your phone over Wi-Fi.", icon_name='wifi')
         self.email_card = Card('email', "Email", "Email your PDF to the kiosk.", icon_name='email')
         self.scanner_card = Card(
-            'scanner', "Scanner", "Scan documents via the printer's built-in scanner.", icon_name='scanner'
+            'scanner', "Scanner", "Photocopy a document, or get a digital copy.", icon_name='scanner'
         )
 
         for card in (self.usb_card, self.wifi_card, self.email_card, self.scanner_card):

@@ -107,7 +107,7 @@ def test_sim_mode_skips_the_gpio_check(monkeypatch):
 
 
 def _sim_buttons(view):
-    return [b for b in view.findChildren(SecondaryButton) if b.text() in ("P1", "P5", "P100")]
+    return [b for b in view.findChildren(SecondaryButton) if b.text() in ("\u20b11 coin", "\u20b15 coin", "\u20b1500 bill")]
 
 
 @pytest.mark.parametrize("sim_mode, shown", [(True, True), (False, False)])

@@ -111,7 +111,7 @@ class USBScreenModel(QObject):
         # Ensure any existing thread is properly stopped first
         self.stop_usb_monitoring()
 
-        self.status_changed.emit("Monitoring for USB devices...", 'monitoring')
+        self.status_changed.emit("Waiting for your drive\u2026", 'monitoring')
         self.monitoring_thread = USBMonitorThread(self.usb_manager)
         self.monitoring_thread.usb_detected.connect(self.usb_detected.emit)
         self.monitoring_thread.usb_removed.connect(self.usb_removed.emit)
@@ -168,7 +168,7 @@ class USBScreenModel(QObject):
     def force_usb_scan(self):
         """Force a comprehensive USB scan with detailed logging."""
         try:
-            self.status_changed.emit("Performing comprehensive USB scan...", 'monitoring')
+            self.status_changed.emit("Looking for your drive\u2026", 'monitoring')
 
             # Stop monitoring temporarily
             self.stop_usb_monitoring()
@@ -219,7 +219,7 @@ class USBScreenModel(QObject):
             return
 
         drive_path = usb_drives[0]
-        self.status_changed.emit("USB drive found! Scanning for PDF files...", 'success')
+        self.status_changed.emit("Drive found. Looking for PDF files\u2026", 'success')
         self.scan_files_from_drive(drive_path)
 
     def scan_files_from_drive(self, drive_path):
@@ -280,7 +280,7 @@ class USBScreenModel(QObject):
             print("🔄 Cleared USB manager's known drives cache")
 
         # Reset status
-        self.status_changed.emit("Ready for USB device...", 'monitoring')
+        self.status_changed.emit("Waiting for your drive\u2026", 'monitoring')
 
         print("✅ USB state reset complete")
 

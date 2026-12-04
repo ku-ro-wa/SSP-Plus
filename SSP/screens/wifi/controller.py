@@ -3,6 +3,7 @@
 from PyQt5.QtCore import QTimer
 from PyQt5.QtWidgets import QWidget, QGridLayout
 
+from config import get_config
 from managers.pickup_code_lockout import locked_message
 from managers.timeout_manager import TimeoutPolicy
 from managers.webapp_thread import wifi_portal_url
@@ -79,6 +80,7 @@ class WifiController(QWidget):
         self.view.clear_otp_input()
         self.view.show_status("")
         self._refresh_lock()
+        self.view.set_network_name(get_config().customer_hotspot_ssid)
         try:
             webapp_thread = getattr(self.main_app, "webapp_thread", None)
             tls = getattr(webapp_thread, "tls_enabled", None)

@@ -375,7 +375,7 @@ class PaymentModel(QObject):
         self.applied_vouchers.append(voucher)
         self.vouchers_updated.emit(list(self.applied_vouchers))
         self.voucher_message.emit(
-            f"Voucher applied: P{take} off. P{voucher.remaining} left on this voucher.", False)
+            f"Voucher applied: \u20b1{take} off. \u20b1{voucher.remaining} left on this voucher.", False)
         self._update_payment_status()
         return True
 
@@ -508,8 +508,9 @@ class PaymentModel(QObject):
         else:
             print("ERROR: No persistent GPIO available")
 
-        status_text = "Payment mode enabled - Use simulation buttons" if not PAYMENT_GPIO_AVAILABLE else "Payment mode enabled - Insert coins or bills"
-        self.payment_status_updated.emit(status_text)
+        # Nothing to report yet: the screen's accepted-money lines say what to insert.
+        # Empty also clears whatever the acceptor's own enable message put there.
+        self.payment_status_updated.emit("")
         self.payment_mode_changed.emit(True)
 
     def disable_payment_mode(self):
@@ -544,7 +545,7 @@ class PaymentModel(QObject):
         self._journal_payment()
         self.amount_received_updated.emit(self.amount_received)
         self._update_payment_status()
-        self.payment_status_updated.emit(f"P{coin_value} coin received")
+        self.payment_status_updated.emit(f"\u20b1{coin_value} coin received")
 
     def on_bill_inserted(self, bill_value):
         """Handles bill insertion."""
@@ -556,7 +557,7 @@ class PaymentModel(QObject):
         self._journal_payment()
         self.amount_received_updated.emit(self.amount_received)
         self._update_payment_status()
-        self.payment_status_updated.emit(f"P{bill_value} bill received")
+        self.payment_status_updated.emit(f"\u20b1{bill_value} bill received")
 
     def simulate_coin(self, value):
         """Simulates coin insertion for testing."""
@@ -579,7 +580,7 @@ class PaymentModel(QObject):
             paid = self.amount_received + self.voucher_total
             if paid >= self.total_cost and self.total_cost > 0:
                 change = paid - self.total_cost
-                change_text = f"Payment Complete. Change: P{change:.2f}" if change > 0 else "Payment Complete"
+                change_text = f"Payment Complete. Change: \u20b1{change:.2f}" if change > 0 else "Payment Complete"
                 self.change_updated.emit(change, change_text)
                 self.payment_button_enabled.emit(True)  # Enable payment button when sufficient payment
 
@@ -590,7 +591,7 @@ class PaymentModel(QObject):
                     # Automatically proceed to payment completion
                     self._auto_complete_payment()
             else:
-                change_text = f"Remaining: P{self.amount_owed:.2f}"
+                change_text = f"Remaining: \u20b1{self.amount_owed:.2f}"
                 self.change_updated.emit(0, change_text)
                 self.payment_button_enabled.emit(False)  # Disable payment button when insufficient payment
 
@@ -612,10 +613,10 @@ class PaymentModel(QObject):
         amt = self.best_payment_suggestion.get('amount', self.total_cost)
         chg = self.best_payment_suggestion.get('change', 0)
         if chg == 0:
-            per_job = f"Max payment we can receive: P{amt:.2f} (exact)"
+            per_job = "Please pay the exact amount if you can."
         else:
-            per_job = f"Max payment we can receive: P{amt:.2f} (available P{chg:.2f})"
-        return f"{per_job}\n{MSG_UNGIVEN_CHANGE}"
+            per_job = f"Pay \u20b1{amt:.0f} or less to get all your change in coins."
+        return f"{per_job} {MSG_UNGIVEN_CHANGE}"
 
     def _auto_complete_payment(self):
         """Automatically complete payment when sufficient amount is received."""
@@ -862,7 +863,7 @@ class PaymentModel(QObject):
         self.journal_id = credit.journal_id
         print(f"Carried credit restored: P{credit.amount}")
         self.amount_received_updated.emit(self.amount_received)
-        self.payment_status_updated.emit(f"P{credit.amount} you already put in is counted")
+        self.payment_status_updated.emit(f"\u20b1{credit.amount} you already put in is counted")
         self._update_payment_status()
 
     def issue_voucher_for_carried_credit(self, continue_to):
@@ -1095,7 +1096,7 @@ class PaymentModel(QObject):
 
             if change_amount > 0:
                 print(f"Starting change dispensing for P{change_amount:.2f}")
-                self.payment_status_updated.emit(f"Please wait... Dispensing change: P{change_amount:.2f}")
+                self.payment_status_updated.emit(f"Please wait... Dispensing change: \u20b1{change_amount:.2f}")
                 # Only attempt the coins the hoppers hold; the rest is a predicted Shortfall.
                 self.dispense_thread = DispenseThread(
                     dispenser=self.change_dispenser,
@@ -1170,7 +1171,7 @@ class PaymentModel(QObject):
             outcome = self.outcome
             if outcome.voucher_failed:
                 self.payment_status_updated.emit(
-                    f"Could not issue a voucher for P{outcome.shortfall}. Please contact the attendant.")
+                    f"Could not issue a voucher for \u20b1{outcome.shortfall}. Please contact the attendant.")
             elif outcome.shortfall and not outcome.voucher:
                 print(f"WARNING: P{outcome.shortfall} change short and vouchers are disabled")
 
@@ -1234,6 +1235,8 @@ class PaymentModel(QObject):
                 # A failed digital copy's fee was already refunded (or flagged to the
                 # attendant), so a failed print must not refund it again.
                 'digital_fee_refunded': self.digital_fee() if self.digital_refund is not None else 0,
+                # Only a USB customer is told they can take their drive out
+                'source': self.payment_data.get('source'),
             }
             self.main_app.current_print_job = print_job_details
             print(f"SUCCESS: Print job details stored: {print_job_details}")

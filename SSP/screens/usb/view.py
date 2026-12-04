@@ -43,14 +43,14 @@ class USBScreenView(QWidget):
         main_layout.addWidget(body_widget, 1)
 
         # --- UI Elements ---
-        title = QLabel("INSERT USB FLASHDRIVE")
+        title = QLabel("Insert your USB flash drive")
         title.setAlignment(Qt.AlignCenter)
         title.setStyleSheet(
             f"color: {COLORS['text']}; font-size: {FONT['size_display']}px; font-weight: 700;"
         )
         title.setWordWrap(True)
 
-        instruction = QLabel("The system will automatically detect your drive.")
+        instruction = QLabel("The kiosk finds it on its own.")
         instruction.setAlignment(Qt.AlignCenter)
         instruction.setStyleSheet(
             f"color: {COLORS['text_secondary']}; font-size: {FONT['size_lg']}px;"

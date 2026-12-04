@@ -5,6 +5,8 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import QElapsedTimer, Qt, pyqtSignal
 
+from config import get_config
+from managers.denominations import PESO
 from ui.theme import COLORS, RADIUS, FONT
 from ui.touch_scroll import SCROLLBAR_QSS, DragScrollArea
 from ui.widgets import Header, BackButton, PrimaryButton, SecondaryButton, StatusBanner, nav_row
@@ -86,8 +88,11 @@ class PrintItemRow(QFrame):
         layout.addLayout(names, 1)
         self._full_name = ""
 
-        self.bw_btn = QPushButton("B&&W")
-        self.color_btn = QPushButton("Color")
+        # The price on the button, where the choice is made. Color charges only pages
+        # with color in them at the color price (the rest at B&W's), hence "color page".
+        config = get_config()
+        self.bw_btn = QPushButton(f"B&&W\n{PESO}{config.black_and_white_price:g}/page")
+        self.color_btn = QPushButton(f"Color\n{PESO}{config.color_price:g}/color page")
         for button in (self.bw_btn, self.color_btn):
             button.setCheckable(True)
             button.setStyleSheet(SEGMENT_BUTTON_QSS)
@@ -105,6 +110,11 @@ class PrintItemRow(QFrame):
         self.copies_plus_btn = _stepper_button("+")
         self.copies_minus_btn.clicked.connect(lambda: self._step(-1))
         self.copies_plus_btn.clicked.connect(lambda: self._step(1))
+        copies_label = QLabel("Copies")
+        copies_label.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600; border: none;"
+        )
+        layout.addWidget(copies_label)
         self.copies_count_label = QLabel("1")
         self.copies_count_label.setAlignment(Qt.AlignCenter)
         self.copies_count_label.setStyleSheet(

@@ -10,7 +10,7 @@ from ui.icons import icon_path
 from ui.theme import COLORS, RADIUS, FONT
 from ui.touch_scroll import SCROLLBAR_QSS, DragScrollArea  # noqa: F401
 from managers.print_items import MAX_FILES_PER_TRANSACTION
-from ui.widgets import Header, BackButton, PrimaryButton, SecondaryButton, nav_row
+from ui.widgets import Header, BackButton, ElidedLabel, PrimaryButton, SecondaryButton, nav_row
 
 try:
     import fitz  # PyMuPDF
@@ -71,6 +71,14 @@ QPushButton:hover {{ border-color: {COLORS["primary"]}; color: {COLORS["primary"
 """
 
 
+def print_order_hint(n):
+    """The ticked files and how they come out: sent last page first, so the face-up
+    stack ends in reading order (issue #118). Said here, where the order is chosen,
+    because a customer watching page 10 come out first would otherwise think it wrong."""
+    files = f"{n} files to print, in reverse order" if n > 1 else "Prints in reverse order"
+    return f"{files}: last page first, so the stack comes out in order."
+
+
 class PDFButton(QPushButton):
     pdf_selected = pyqtSignal(dict)
 
@@ -79,13 +87,13 @@ class PDFButton(QPushButton):
         self.pdf_data = pdf_data
         self.is_selected = False
         filename = pdf_data['filename']
-        size_mb = pdf_data.get('size', 0) / (1024 * 1024)
         if pdf_data.get('error'):
             # No emoji: the kiosk has no emoji font and draws them as a bar
-            self.setText(f"{filename}\n({size_mb:.1f}MB, can't be opened)")
+            self.setText(f"{filename}\nCan't be opened")
         else:
+            # The real count (check_pdf), not an estimate; the file size meant nothing to a customer
             pages = pdf_data.get('pages', 1)
-            self.setText(f"{filename}\n({size_mb:.1f}MB, ~{pages} pages)")
+            self.setText(f"{filename}\n{pages} page{'s' if pages != 1 else ''}")
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         self.setStyleSheet(self.get_normal_style())
         self.clicked.connect(self.on_click)
@@ -452,7 +460,7 @@ class FileBrowserView(QWidget):
         header_row.setSpacing(10)
         header_row.setContentsMargins(20, 0, 20, 0)
 
-        self.preview_header = QLabel("Select a PDF file to preview pages")
+        self.preview_header = ElidedLabel("Select a PDF file to preview pages")  # a long file name mustn't widen the window
         self.preview_header.setStyleSheet(
             f"QLabel {{ color: {COLORS['text']}; font-size: {FONT['size_lg']}px; font-weight: 700; "
             f"background-color: transparent; }}"
@@ -479,14 +487,7 @@ class FileBrowserView(QWidget):
 
         self.deselect_all_btn = QPushButton("Deselect All")
         self.deselect_all_btn.setVisible(False)
-        self.deselect_all_btn.setStyleSheet(f"""
-            QPushButton {{
-                color: {COLORS["bg"]}; font-size: {FONT["size_sm"]}px; font-weight: 700;
-                border: none; border-radius: {RADIUS["sm"]}px; height: {BUTTON_HEIGHT}px;
-                background-color: {COLORS["warning"]}; padding-left: 12px; padding-right: 12px;
-            }}
-            QPushButton:hover {{ background-color: {COLORS["warning"]}; }}
-        """)
+        self.deselect_all_btn.setStyleSheet(TOGGLE_BUTTON_QSS)  # an ordinary action, not a warning
         self.deselect_all_btn.setFixedHeight(BUTTON_HEIGHT)
         self.deselect_all_btn.clicked.connect(self.deselect_all_clicked.emit)
 
@@ -693,7 +694,8 @@ class FileBrowserView(QWidget):
                 'path': pdf_info['path'],
                 'error': pdf_info.get('error')
             })
-        self.file_header.setText(f"PDF Files ({len(self.pdf_files_data)} files)")
+        n = len(self.pdf_files_data)
+        self.file_header.setText(f"PDF Files ({n} file{'s' if n != 1 else ''})")
         self.clear_file_list()
         self.pdf_buttons = []
         self.file_rows = []
@@ -786,8 +788,7 @@ class FileBrowserView(QWidget):
             text = f"Select at least one page of {empty['filename']}."
         else:
             self.continue_btn.setEnabled(True)
-            n = len(self.ticked)
-            text = f"{n} file{'s' if n != 1 else ''} to print" + (" — in the order ticked" if n > 1 else "")
+            text = print_order_hint(len(self.ticked))
         self._set_hint(text)
 
     def clear_file_list(self):

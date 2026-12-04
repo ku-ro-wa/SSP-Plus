@@ -6,6 +6,7 @@ from PyQt5.QtWidgets import QFrame, QWidget, QVBoxLayout, QHBoxLayout, QLabel
 from PyQt5.QtCore import Qt, pyqtSignal
 
 from config import get_config
+from managers.denominations import BILLS, COINS, accepted_money_text
 from ui.theme import COLORS, FONT
 from ui.widgets import (
     Header, BackButton, CodeKeypad, PrimaryButton, SecondaryButton, StatusBanner, VoucherCodeInput,
@@ -105,12 +106,22 @@ class PaymentScreenView(QWidget):
         self.suggestion_banner = StatusBanner()
         body_layout.addWidget(self.suggestion_banner)
 
+        # What goes in and what comes back, always showing: the status banner below only
+        # appears when there's news (a coin received, change dispensing, an error).
+        self.money_label = QLabel(accepted_money_text())
+        self.money_label.setAlignment(Qt.AlignCenter)
+        self.money_label.setWordWrap(True)
+        self.money_label.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; font-size: {FONT['size_md']}px; font-weight: 600;"
+        )
+        body_layout.addWidget(self.money_label)
+
         # Payment status
         self.status_banner = StatusBanner()
         body_layout.addWidget(self.status_banner)
 
         # Amount received label
-        self.amount_received_label = QLabel("Amount Received: P0.00")
+        self.amount_received_label = QLabel("Amount Received: \u20b10.00")
         self.amount_received_label.setAlignment(Qt.AlignCenter)
         self.amount_received_label.setStyleSheet(
             f"color: {COLORS['text']}; font-size: {FONT['size_xl']}px; font-weight: 700; padding: 10px;"
@@ -139,13 +150,16 @@ class PaymentScreenView(QWidget):
         self.setLayout(main_layout)
 
     def _add_voucher_entry(self, layout):
-        """"Use a voucher": a button that reveals a code entry, plus the list
-        of Vouchers Applied so far with what each will have left."""
+        """"Use a voucher": a button that opens and closes a code entry, plus the
+        list of Vouchers Applied so far with what each will have left."""
         row = QHBoxLayout()
         row.setSpacing(6)
+        row.addStretch()
         self.use_voucher_btn = SecondaryButton("Use a voucher")
         self.use_voucher_btn.setMinimumHeight(44)
-        self.use_voucher_btn.clicked.connect(self._show_voucher_input)
+        # Keeps its "Use a voucher" width while it reads "Close", so the row doesn't shift
+        self.use_voucher_btn.setMinimumWidth(self.use_voucher_btn.sizeHint().width())
+        self.use_voucher_btn.clicked.connect(self._toggle_voucher_input)
         row.addWidget(self.use_voucher_btn)
 
         self.voucher_input = VoucherCodeInput()  # at most 8 characters, shown XXXX-XXXX
@@ -161,8 +175,12 @@ class PaymentScreenView(QWidget):
         self.apply_voucher_btn = PrimaryButton("Apply")
         self.apply_voucher_btn.setMinimumHeight(44)
         self.apply_voucher_btn.clicked.connect(self._submit_voucher)
-        row.addWidget(self.voucher_input, 1)
+        # Sized for a code (XXXX-XXXX), not the screen: stretched across it, it was a wide
+        # empty box (kiosk photo)
+        self.voucher_input.setFixedWidth(360)
+        row.addWidget(self.voucher_input)
         row.addWidget(self.apply_voucher_btn)
+        row.addStretch()
         layout.addLayout(row)
 
         # The touchscreen has no keyboard, so the code is typed on this keypad.
@@ -180,6 +198,7 @@ class PaymentScreenView(QWidget):
         self.vouchers_label.setStyleSheet(
             f"color: {COLORS['text']}; font-size: {FONT['size_md']}px; padding: 4px;"
         )
+        self.vouchers_label.hide()  # an empty label still takes a row
         layout.addWidget(self.vouchers_label)
 
         self._set_voucher_input_visible(False)
@@ -189,9 +208,21 @@ class PaymentScreenView(QWidget):
         self.apply_voucher_btn.setVisible(visible)
         self.voucher_keypad.setVisible(visible)
         # The keypad needs the room: while it's open the receipt shrinks to the total due
-        # (the job's line items are back when the customer next arrives at this screen).
+        # (the job's line items are back when the customer next arrives at this screen)
+        # and the accepted-money lines go, the customer is typing a code, not paying cash.
         self.summary_label.setVisible(not visible)
+        self.money_label.setVisible(not visible)
         self.receipt_divider.setVisible(not visible)
+        # The same button closes it, which brings the receipt and money lines back
+        self.use_voucher_btn.setText("Close" if visible else "Use a voucher")
+
+    def _toggle_voucher_input(self):
+        if self.voucher_keypad.isHidden():
+            self._show_voucher_input()
+        else:
+            self.voucher_input.clear()
+            self._set_voucher_input_visible(False)
+            self.voucher_entry_activity.emit()
 
     def _show_voucher_input(self):
         self._set_voucher_input_visible(True)
@@ -206,11 +237,16 @@ class PaymentScreenView(QWidget):
 
     def show_voucher_message(self, message, is_error):
         self.voucher_banner.show_message(message, "error" if is_error else "success")
+        if not is_error:
+            # Applied: the entry has done its job, and the customer pays the rest in cash.
+            # A wrong code leaves it open to try again.
+            self._set_voucher_input_visible(False)
 
     def update_vouchers(self, vouchers):
         """vouchers: [AppliedVoucher] in the order Applied."""
-        lines = [f"{v.label}: P{v.amount} applied, P{v.remaining} left" for v in vouchers]
+        lines = [f"{v.label}: \u20b1{v.amount} applied, \u20b1{v.remaining} left" for v in vouchers]
         self.vouchers_label.setText("<br>".join(lines))
+        self.vouchers_label.setVisible(bool(lines))
 
     def reset_voucher_entry(self):
         self.voucher_input.clear()
@@ -222,18 +258,19 @@ class PaymentScreenView(QWidget):
         sim_banner = StatusBanner()
         sim_banner.show_message("Simulation Mode - Test Payment", "warning")
         layout.addWidget(sim_banner)
+        self.sim_widgets = [sim_banner]  # scripts/render_screens.py hides them to show the kiosk's view
 
         sim_layout = QHBoxLayout()
         sim_layout.setSpacing(10)
 
-        for val in [1, 5, 10, 20, 50, 100]:
-            btn = SecondaryButton(f"P{val}")
-            btn.setMinimumSize(44, 44)
-            if val <= 10:
-                btn.clicked.connect(lambda _, v=val: self.simulation_coin_clicked.emit(v))
-            else:
-                btn.clicked.connect(lambda _, v=val: self.simulation_bill_clicked.emit(v))
-            sim_layout.addWidget(btn)
+        for kind, values, signal in (("coin", COINS, self.simulation_coin_clicked),
+                                     ("bill", BILLS, self.simulation_bill_clicked)):
+            for val in values:
+                btn = SecondaryButton(f"\u20b1{val} {kind}")
+                btn.setMinimumSize(44, 44)
+                btn.clicked.connect(lambda _, v=val, s=signal: s.emit(v))
+                sim_layout.addWidget(btn)
+                self.sim_widgets.append(btn)
 
         layout.addLayout(sim_layout)
 
@@ -242,7 +279,7 @@ class PaymentScreenView(QWidget):
         self.total_label.setText(
             f'<table width="100%"><tr>'
             f'<td valign="middle" style="font-size:{FONT["size_lg"]}px; font-weight:600;">Total Amount Due</td>'
-            f'<td align="right" valign="middle" style="font-size:{FONT["size_xl"]}px; font-weight:700;">P{total_cost:.2f}</td>'
+            f'<td align="right" valign="middle" style="font-size:{FONT["size_xl"]}px; font-weight:700;">\u20b1{total_cost:.2f}</td>'
             f'</tr></table>'
         )
         self.total_label.setStyleSheet(f"color: {COLORS['text']};")
@@ -279,7 +316,7 @@ class PaymentScreenView(QWidget):
                 row("Delivery", "Download or email after paying"),
             ]
         if summary_data.get('digital_fee'):
-            rows.append(row("Digital copy fee", f"P{summary_data['digital_fee']:.2f}", strong=True))
+            rows.append(row("Digital copy fee", f"\u20b1{summary_data['digital_fee']:.2f}", strong=True))
 
         self.summary_label.setText(
             f'<div style="font-size:{FONT["size_lg"]}px; font-weight:700; margin-left:3px;">{title}</div>'
@@ -292,7 +329,7 @@ class PaymentScreenView(QWidget):
 
     def update_amount_received(self, amount):
         """Updates the amount received display."""
-        self.amount_received_label.setText(f"Amount Received: P{amount:.2f}")
+        self.amount_received_label.setText(f"Amount Received: \u20b1{amount:.2f}")
 
     def update_change_display(self, change_amount, change_text):
         """Updates the change display."""

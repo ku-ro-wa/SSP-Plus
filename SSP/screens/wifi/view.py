@@ -1,11 +1,13 @@
 # screens/wifi/view.py
 
+from html import escape
+
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel
 from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.theme import COLORS, FONT
-from ui.qr import qr_pixmap
-from ui.widgets import BackButton, Header, OtpEntryPanel, ReaderHint, StatusBanner, nav_row
+from ui.qr import wifi_join_payload
+from ui.widgets import BackButton, CaptionedQr, Header, OtpEntryPanel, ReaderHint, StatusBanner, nav_row
 
 
 class WifiScreenView(QWidget):
@@ -42,11 +44,7 @@ class WifiScreenView(QWidget):
         guide_title.setAlignment(Qt.AlignLeft)
         guide_title.setStyleSheet(f"color: {COLORS['text']}; font-size: {FONT['size_xl']}px; font-weight: 700;")
 
-        self.guide_text = QLabel(
-            '1. Connect your phone to the same network as this kiosk.<br>'
-            '2. Open the address below in a browser and upload your PDF file(s).<br>'
-            '3. Type the 6-digit code shown after the upload on the keypad.'
-        )
+        self.guide_text = QLabel("")  # the steps, set by set_network_name()
         self.guide_text.setAlignment(Qt.AlignLeft)
         self.guide_text.setWordWrap(True)
         self.guide_text.setFixedWidth(600)
@@ -73,13 +71,17 @@ class WifiScreenView(QWidget):
         url_column.addWidget(self.vpn_note)
         url_column.addStretch()
 
-        self.portal_qr_label = QLabel("")
-        self.portal_qr_label.setAlignment(Qt.AlignCenter)
+        # Two QR codes in step order: join the kiosk's network (only when it runs its own
+        # hotspot, ADR 0007), then open the upload page. Each has a caption, so a customer
+        # knows which to scan first.
+        self.join_qr = CaptionedQr("1. Join Wi-Fi")
+        self.portal_qr = CaptionedQr("2. Upload page")
 
-        # QR beside the address, not under it: stacked, the page is taller than the screen
+        # QRs beside the address, not under it: stacked, the page is taller than the screen
         portal_row = QHBoxLayout()
         portal_row.setSpacing(24)
-        portal_row.addWidget(self.portal_qr_label)
+        portal_row.addWidget(self.join_qr)
+        portal_row.addWidget(self.portal_qr)
         portal_row.addLayout(url_column)
         portal_row.addStretch()
 
@@ -120,11 +122,32 @@ class WifiScreenView(QWidget):
         body_layout.addStretch(2)
 
         body_layout.addLayout(nav_row(self.back_button))
+        self.set_network_name(None)  # until the controller knows about the hotspot
+
+    def set_network_name(self, ssid):
+        """Name the network to join, with a QR code that joins it: the kiosk's own
+        hotspot (open, no password) when it runs one. Without one (a kiosk on a shared
+        network) there's nothing to join, so just "the same network" and one QR code."""
+        hotspot = bool(ssid)
+        self.join_qr.setVisible(hotspot)
+        self.portal_qr.caption.setText("2. Upload page" if hotspot else "Upload page")
+        if hotspot:
+            self.join_qr.set_data(wifi_join_payload(ssid))
+            steps = (
+                f"1. Scan QR code 1, or join the Wi-Fi network <b>{escape(ssid)}</b> (no password).<br>"
+                "2. Scan QR code 2 or open the address, and upload your PDF file(s).<br>"
+            )
+        else:
+            steps = (
+                "1. Connect your phone to the same network as this kiosk.<br>"
+                "2. Scan the QR code or open the address, and upload your PDF file(s).<br>"
+            )
+        self.guide_text.setText(steps + "3. Type the 6-digit code shown after the upload on the keypad.")
 
     def set_portal_hint(self, url: str):
         """Show the live upload-portal URL and a scannable QR of it."""
         self.portal_url_label.setText(url)
-        self.portal_qr_label.setPixmap(qr_pixmap(url, size=160))
+        self.portal_qr.set_data(url)
 
     def show_status(self, message, is_error=True):
         self.status_banner.show_message(message, variant="error" if is_error else "success")

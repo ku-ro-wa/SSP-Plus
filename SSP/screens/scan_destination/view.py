@@ -227,10 +227,10 @@ class ScanDestinationScreenView(QWidget):
 
     def set_summary(self, page_count: int):
         if page_count == 1:
-            self.summary_label.setText("1 page scanned — choose what to do with it.")
+            self.summary_label.setText("1 page scanned. Choose one or both:")
             self.preview_caption.setText("Page 1")
         else:
-            self.summary_label.setText(f"{page_count} pages scanned — choose what to do with them.")
+            self.summary_label.setText(f"{page_count} pages scanned. Choose one or both:")
             self.preview_caption.setText(f"{page_count} pages — swipe to see them all")
 
     def show_status(self, message, is_error=True):

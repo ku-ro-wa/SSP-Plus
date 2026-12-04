@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import (
 from config import get_config
 from managers.voucher_manager import MSG_UNGIVEN_CHANGE, typed_code
 from ui.icons import icon, icon_path, svg_widget
+from ui.qr import qr_pixmap
 from ui.theme import (
     CARD_QSS, COLORS, DANGER_BUTTON_QSS, FONT, HEADER_QSS, PRIMARY_BUTTON_QSS, RADIUS,
     SECONDARY_BUTTON_QSS, status_banner_qss,
@@ -73,6 +74,29 @@ class Header(QFrame):
         )
         layout.addWidget(wordmark_label)
         layout.addStretch()
+
+
+class CaptionedQr(QWidget):
+    """A QR image with a short caption under it, such as "1. Join Wi-Fi". Hide the
+    whole widget to drop both."""
+
+    def __init__(self, caption, size=160, parent=None):
+        super().__init__(parent)
+        self._size = size
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.image = QLabel("")
+        self.image.setAlignment(Qt.AlignCenter)
+        self.caption = QLabel(caption)
+        self.caption.setAlignment(Qt.AlignCenter)
+        self.caption.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600;")
+        layout.addWidget(self.image)
+        layout.addWidget(self.caption)
+
+    def set_data(self, data):
+        self.image.setPixmap(qr_pixmap(data, size=self._size))
 
 
 class Card(QFrame):
@@ -208,15 +232,57 @@ class DangerButton(QPushButton):
         self.setStyleSheet(DANGER_BUTTON_QSS)
 
 
+class ElidedLabel(QLabel):
+    """One line that shortens with "…" to fit, instead of widening its row. A file name
+    as a heading: an uploaded name can be any length, and a label that asks for its full
+    width widens the window, which clips every screen (the window takes the largest
+    minimum size of any screen). The full text is the tooltip and full_text()."""
+
+    def __init__(self, text="", parent=None, mode=Qt.ElideMiddle):
+        super().__init__(parent)
+        self._full = ""
+        self._mode = mode
+        self.setText(text)
+
+    def setText(self, text):
+        self._full = text
+        self.setToolTip(text)
+        self._elide()
+
+    def full_text(self):
+        return self._full
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setWidth(self.fontMetrics().horizontalAdvance("…") * 8)
+        return hint
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setWidth(self.fontMetrics().horizontalAdvance(self._full) + 4)
+        return hint
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self):
+        shown = self.fontMetrics().elidedText(self._full, self._mode, max(self.width(), 1))
+        if shown != self.text():
+            super().setText(shown)
+
+
 READER_HINT = "Hold your QR code up to the reader, or type your code."
+# Idle and the homepage have no keypad: a typed code goes in on the Wi-Fi or Email screen
+READER_HINT_NO_KEYPAD = "Already uploaded? Hold your QR code up to the reader, or open Wi-Fi or Email to type the code."
 
 
 class ReaderHint(QLabel):
     """The kiosk QR reader's one-line hint, shown on idle, the homepage and both code screens.
     Hidden when QR_READER_PORT is blank: with no reader, nothing reads the QR code it asks for."""
 
-    def __init__(self, parent=None):
-        super().__init__(READER_HINT, parent)
+    def __init__(self, parent=None, text=READER_HINT):
+        super().__init__(text, parent)
         self.setAlignment(Qt.AlignCenter)
         self.setWordWrap(True)
         self.setStyleSheet(f"color: {COLORS['text_secondary']}; font-size: {FONT['size_md']}px; font-weight: 600;")
@@ -248,12 +314,16 @@ class StatusBanner(QFrame):
         layout.addWidget(self._label, 1)
 
     def show_message(self, message: str, variant: str = "error"):
-        """variant: 'success' | 'warning' | 'error'. Empty message hides the banner."""
+        """variant: 'success' | 'warning' | 'error' | 'info'. Empty message hides the banner.
+        'info' has no icon: a warning triangle on a price or a tip read as something wrong."""
         if not message:
             self.setVisible(False)
             return
         self.setStyleSheet(status_banner_qss(variant))
-        self._icon.load(icon_path(self._ICON_BY_VARIANT.get(variant, "alert-triangle")))
+        icon_name = self._ICON_BY_VARIANT.get(variant)
+        if icon_name:
+            self._icon.load(icon_path(icon_name))
+        self._icon.setVisible(bool(icon_name))
         self._label.setText(message)
         self.setVisible(True)
 

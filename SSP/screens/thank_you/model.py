@@ -120,6 +120,9 @@ class ThankYouModel(QObject):
             self._show_progress()
 
     CANCEL_TITLE = "Cancelling printing"
+    # The thank-you waits until it's printed: shown while it prints, it read as done
+    PRINTING_TITLE = "Your print is underway"
+    PROCESSING_LINE = "Your document is being processed."
 
     def request_cancel(self):
         """The customer confirmed Cancel printing. True if the printer thread was asked to stop."""
@@ -157,7 +160,7 @@ class ThankYouModel(QObject):
 
     def _show_progress(self):
         if self.current_state == "waiting" and not self.cancel_requested and self.progress_line():
-            self.status_updated.emit("Thank you for printing with us", self.progress_line())
+            self.status_updated.emit(self.PRINTING_TITLE, self.progress_line())
 
     def on_enter(self, main_app):
         """
@@ -187,9 +190,11 @@ class ThankYouModel(QObject):
         self.counting = False
         self.cancel_requested = False
         self.current_state = "waiting"
+        # Most jobs come over Wi-Fi or email: only a USB customer has a drive to take out
+        from_usb = main_app.current_print_job.get('source') == 'usb'
         self.status_updated.emit(
-            "Thank you for printing with us",
-            "You may now remove your USB."
+            self.PRINTING_TITLE,
+            "You may now remove your USB." if from_usb else self.PROCESSING_LINE
         )
         self.redirect_timer.stop()
 
@@ -243,10 +248,7 @@ class ThankYouModel(QObject):
         if self.cancel_requested:
             self._show_cancelling()
             return
-        self.status_updated.emit(
-            "Thank you for printing with us",
-            self.progress_line() or "Your document is being processed."
-        )
+        self.status_updated.emit(self.PRINTING_TITLE, self.progress_line() or self.PROCESSING_LINE)
 
     def show_printing_error(self, message: str):
         """

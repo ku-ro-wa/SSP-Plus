@@ -29,8 +29,8 @@ class HomepageController(QWidget):
         """Name the kiosk's real Wi-Fi network and email address on the cards,
         the same values the Wi-Fi/email screens and the printed sheet use."""
         config = get_config()
-        if config.wifi_hotspot_enabled and not config.sim_mode:
-            wifi = f'Connect to the network:\n"{config.wifi_hotspot_ssid}"'
+        if config.customer_hotspot_ssid:
+            wifi = f'Connect to the network:\n"{config.customer_hotspot_ssid}"'
         else:
             wifi = "Upload from your phone over the local network."
         address = config.email_user

@@ -31,4 +31,6 @@ def test_every_screen_fits_the_kiosk_panel(tmp_path):
     )
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
     assert "OVERFLOWS" not in result.stdout
-    assert len(list(tmp_path.glob("*.png"))) == 18
+    # 17 screens, the balance popup, and the states a customer mostly sees (VARIANTS):
+    # the file browser with files, thank-you mid-print, payment with cash going in
+    assert len(list(tmp_path.glob("*.png"))) == 20
