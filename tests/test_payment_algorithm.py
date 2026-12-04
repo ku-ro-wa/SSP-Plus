@@ -179,8 +179,8 @@ class TestSettingsReadLive:
 
 
 class TestBestPaymentDisplay:
-    """The 'Max payment we can receive (available ...)' line: the largest accepted
-    denomination (1, 5, 10, 20, 50, 100) whose change the hoppers can cover."""
+    """The suggested payment: the largest accepted denomination
+    (managers/denominations.py) whose change the hoppers can cover."""
 
     def test_largest_denomination_whose_change_fits(self):
         # ₱13 in the hoppers, cost ₱7: ceiling ₱20, so pay ₱20 and get ₱13 back
@@ -190,9 +190,15 @@ class TestBestPaymentDisplay:
         assert result['reason'] == 'Max payment we can receive: ₱20.00 (available ₱13.00)'
 
     def test_rounds_down_to_a_denomination(self):
-        pam = PaymentAlgorithmManager(_make_db(coins_1=100, coins_5=100))
+        # ₱100 in the hoppers, cost ₱50: ceiling ₱150, so ₱100 (₱500 would need ₱450 back)
+        pam = PaymentAlgorithmManager(_make_db(coins_1=50, coins_5=10))
         result = pam.find_best_payment_amount(50.0)
         assert result['amount'] == 100.0 and result['change'] == 50.0
+
+    def test_a_500_bill_when_the_hoppers_cover_its_change(self):
+        pam = PaymentAlgorithmManager(_make_db(coins_1=100, coins_5=100))
+        result = pam.find_best_payment_amount(50.0)
+        assert result['amount'] == 500.0 and result['change'] == 450.0
 
     def test_exact_when_nothing_fits(self):
         pam = PaymentAlgorithmManager(_make_db(coins_1=0, coins_5=0))

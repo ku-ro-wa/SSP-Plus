@@ -2,6 +2,7 @@
 
 from typing import Dict, List, Tuple
 from database.db_manager import DatabaseManager
+from managers.denominations import ACCEPTED
 
 DEFAULT_LOW_CHANGE_THRESHOLD = 20  # ₱, fallback if 'low_change_warning_threshold' is unset
 
@@ -216,7 +217,7 @@ class PaymentAlgorithmManager:
         Logic:
         - Determine the maximum dispensable change by testing from dynamic inventory limit down to 0
         - Compute a ceiling = floor(total_cost) + max_feasible_change
-        - From accepted denominations [1, 5, 10, 20, 50, 100], choose the largest
+        - From the accepted denominations (managers/denominations.py), choose the largest
           denomination A such that total_cost <= A <= ceiling and change (A - total_cost) is feasible
         - If no denomination fits, suggest exact payment
         """
@@ -246,9 +247,8 @@ class PaymentAlgorithmManager:
             }
 
         ceiling = base + best_change
-        accepted = [1, 5, 10, 20, 50, 100]
         # Filter to realistic denominations within [total_cost, ceiling]
-        viable = [d for d in accepted if d >= base and d <= ceiling]
+        viable = [d for d in ACCEPTED if d >= base and d <= ceiling]
         viable.sort()
 
         chosen_amount = None

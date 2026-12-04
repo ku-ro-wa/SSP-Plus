@@ -208,6 +208,46 @@ class DangerButton(QPushButton):
         self.setStyleSheet(DANGER_BUTTON_QSS)
 
 
+class ElidedLabel(QLabel):
+    """One line that shortens with "…" to fit, instead of widening its row. A file name
+    as a heading: an uploaded name can be any length, and a label that asks for its full
+    width widens the window, which clips every screen (the window takes the largest
+    minimum size of any screen). The full text is the tooltip and full_text()."""
+
+    def __init__(self, text="", parent=None, mode=Qt.ElideMiddle):
+        super().__init__(parent)
+        self._full = ""
+        self._mode = mode
+        self.setText(text)
+
+    def setText(self, text):
+        self._full = text
+        self.setToolTip(text)
+        self._elide()
+
+    def full_text(self):
+        return self._full
+
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setWidth(self.fontMetrics().horizontalAdvance("…") * 8)
+        return hint
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setWidth(self.fontMetrics().horizontalAdvance(self._full) + 4)
+        return hint
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def _elide(self):
+        shown = self.fontMetrics().elidedText(self._full, self._mode, max(self.width(), 1))
+        if shown != self.text():
+            super().setText(shown)
+
+
 READER_HINT = "Hold your QR code up to the reader, or type your code."
 
 
@@ -248,12 +288,16 @@ class StatusBanner(QFrame):
         layout.addWidget(self._label, 1)
 
     def show_message(self, message: str, variant: str = "error"):
-        """variant: 'success' | 'warning' | 'error'. Empty message hides the banner."""
+        """variant: 'success' | 'warning' | 'error' | 'info'. Empty message hides the banner.
+        'info' has no icon: a warning triangle on a price or a tip read as something wrong."""
         if not message:
             self.setVisible(False)
             return
         self.setStyleSheet(status_banner_qss(variant))
-        self._icon.load(icon_path(self._ICON_BY_VARIANT.get(variant, "alert-triangle")))
+        icon_name = self._ICON_BY_VARIANT.get(variant)
+        if icon_name:
+            self._icon.load(icon_path(icon_name))
+        self._icon.setVisible(bool(icon_name))
         self._label.setText(message)
         self.setVisible(True)
 

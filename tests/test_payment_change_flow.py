@@ -752,7 +752,7 @@ class TestVoucherEntryOnScreen:
             view.apply_voucher_btn.click()
 
             assert view.voucher_input.text() == ""  # the code isn't left on screen
-            assert view.vouchers_label.text() == f"Voucher ••••-{code[-4:]}: P2 applied, P0 left"
+            assert view.vouchers_label.text() == f"Voucher ••••-{code[-4:]}: \u20b12 applied, \u20b10 left"
             assert code not in view.vouchers_label.text()
             assert screen.model.amount_owed == job_cost() - 2
             assert "Use a voucher" == view.use_voucher_btn.text()
@@ -787,7 +787,7 @@ class TestVoucherEntryOnScreen:
             assert view.voucher_input.text() == code
             view.apply_voucher_btn.click()
 
-            assert view.vouchers_label.text() == f"Voucher ••••-{code[-4:]}: P2 applied, P0 left"
+            assert view.vouchers_label.text() == f"Voucher ••••-{code[-4:]}: \u20b12 applied, \u20b10 left"
             assert screen.model.amount_owed == job_cost() - 2
         finally:
             screen.on_leave()
@@ -804,8 +804,8 @@ class TestVoucherEntryOnScreen:
         try:
             assert screen.apply_voucher_code("V1:" + code.replace("-", ""))  # what main_app hands a Voucher read
             assert not view.voucher_banner.isHidden()
-            assert view.voucher_banner._label.text() == "Voucher applied: P2 off. P0 left on this voucher."
-            assert view.vouchers_label.text() == f"Voucher ••••-{code[-4:]}: P2 applied, P0 left"
+            assert view.voucher_banner._label.text() == "Voucher applied: \u20b12 off. \u20b10 left on this voucher."
+            assert view.vouchers_label.text() == f"Voucher ••••-{code[-4:]}: \u20b12 applied, \u20b10 left"
             assert screen.model.amount_owed == job_cost() - 2
         finally:
             screen.on_leave()

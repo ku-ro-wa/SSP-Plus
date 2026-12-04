@@ -42,6 +42,13 @@ SCREENS = {
 # Not screens: a popup over a screen, rendered on top of the homepage it opens from.
 POPUPS = ("voucher_balance_popup",)
 
+# A second state of a screen, rendered to its own PNG: the screen's usual name renders
+# its tallest state for the size check, but a customer mostly sees this one.
+VARIANTS = {
+    "thank_you_printing": "thank_you",
+    "payment_cash": "payment",
+}
+
 
 def prepare_environment():
     """Headless Qt, simulated hardware and a temp database. Call before importing
@@ -102,17 +109,65 @@ def fill_live_content(name, screen):
         view.update_payment_data({
             'total_cost': 45, 'document_name': "Thesis chapter 3 - final draft (revised) v12.pdf", 'copies': 2,
             'color_mode': "Mixed", 'black_pages': 6, 'color_pages': 4, 'print_job': True, 'digital_fee': 0})
-        view.update_inline_suggestion("Max payment we can receive: P50.00 (exact). "
+        view.update_inline_suggestion("Pay \u20b150 or less to get all your change in coins. "
                                       "Any change the kiosk can't give back will be issued as a Voucher.")
-        view.update_payment_status("Payment mode enabled - Insert coins or bills")
+        view.update_payment_status("\u20b120 bill received")
         view.update_vouchers([SimpleNamespace(label="Voucher \u2022\u2022\u2022\u2022-VTPH", amount=5, remaining=0)])
         view._show_voucher_input()
         view.show_voucher_message("Voucher not found. Check the code and try again.", True)
+    if name == "payment_cash":
+        # Paying cash, as most customers do: the accepted-money lines and a coin's reply.
+        # Without the SIM_MODE coin buttons, which take a row the kiosk doesn't have.
+        view = screen.view
+        for widget in getattr(view, "sim_widgets", []):
+            widget.hide()
+        view.update_payment_data({
+            'total_cost': 45, 'document_name': "Thesis chapter 3 - final draft (revised) v12.pdf", 'copies': 2,
+            'color_mode': "Mixed", 'black_pages': 6, 'color_pages': 4, 'print_job': True, 'digital_fee': 0})
+        view.update_inline_suggestion("Pay \u20b150 or less to get all your change in coins. "
+                                      "Any change the kiosk can't give back will be issued as a Voucher.")
+        view.update_payment_status("\u20b120 bill received")
+        view.update_amount_received(20)
+        view.update_change_display(0, "Remaining: \u20b125.00")
     if name == "settings":
         screen.on_enter()
         screen.view.show_errors({"max_change_limit": "Count change up to must be between 0 and 1000 ₱."})
     if name == "thank_you":
         screen.model.show_no_paper_error(0)  # its longest message: the admin's refill hint
+    if name == "thank_you_printing":
+        # Mid-job, as a Wi-Fi customer sees it: second of three files, a page count running
+        model = screen.model
+        model.current_state = "waiting"
+        model.status_updated.emit(model.PRINTING_TITLE, model.PROCESSING_LINE)
+        model._on_file_started(2, 3)
+        model._on_sheets_done(4, 10)
+        model._set_can_cancel(True)
+    if name == "file_browser":
+        # Three files, two ticked (the hint's multi-file wording), the first previewed
+        pdf = os.path.join(SSP_DIR, "..", "test_pdfs", "Rootlocus-Plotting-1.pdf")
+        # Only the first is previewed, so the others need a distinct path, not a real file
+        names = ["Thesis chapter 3 - final draft (revised) v12.pdf", "Form 2.pdf", "Form 3.pdf"]
+        files = [{'filename': n, 'pages': 2, 'size': 120_000, 'path': pdf if i == 0 else f"{pdf}#{i}"}
+                 for i, n in enumerate(names)]
+        screen.view.load_pdf_files(files)
+        screen.view.toggle_tick(screen.view.pdf_files_data[2])
+    if name == "voucher":
+        # A change voucher with its code and QR: what a customer short on change sees
+        from datetime import datetime
+        from types import SimpleNamespace
+
+        from managers.session_manager import _generate_qr_bytes
+        screen.show_issued(SimpleNamespace(value=7, display_code="K7QM-VTPH", qr_bytes=_generate_qr_bytes("V1:K7QMVTPH"),
+                                           expires_at=datetime(2027, 1, 31)))
+
+
+def settle(app, seconds=1.5):
+    """Let background work land (the file browser's page previews render on a thread)."""
+    import time
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        app.processEvents()
+        time.sleep(0.02)
 
 
 def seed_report_rows(db):
@@ -201,8 +256,9 @@ def build_screen(name):
     if name in POPUPS:
         return build_popup_preview(name)
 
-    module = importlib.import_module(f"screens.{name}")
+    module = importlib.import_module(f"screens.{VARIANTS.get(name, name)}")
     main_app = MagicMock()
+    main_app.admin_screen.get_paper_count.return_value = 100  # print options checks it once priced
     if name in ("settings", "reports"):
         from database.db_manager import DatabaseManager
         main_app.admin_screen.db_manager = DatabaseManager()  # these screens read real rows
@@ -213,7 +269,7 @@ def build_screen(name):
         screen = module.DataViewerController(main_app, db)
         screen.on_enter()
         return screen
-    screen = getattr(module, SCREENS[name])(main_app)
+    screen = getattr(module, SCREENS[VARIANTS.get(name, name)])(main_app)
     fill_live_content(name, screen)
     return screen
 
@@ -221,12 +277,12 @@ def build_screen(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("screens", nargs="*", metavar="screen",
-                        help=f"default: all of {', '.join(list(SCREENS) + list(POPUPS))}")
+                        help=f"default: all of {', '.join(list(SCREENS) + list(POPUPS) + list(VARIANTS))}")
     parser.add_argument("--out", default="screenshots")
     parser.add_argument("--width", type=int, default=1920)
     parser.add_argument("--height", type=int, default=1080)
     args = parser.parse_args()
-    unknown = set(args.screens) - set(SCREENS) - set(POPUPS)
+    unknown = set(args.screens) - set(SCREENS) - set(POPUPS) - set(VARIANTS)
     if unknown:
         parser.error(f"unknown screen(s): {', '.join(sorted(unknown))}")
 
@@ -245,11 +301,11 @@ def main():
     width, height = round(args.width / scale), round(args.height / scale)
     print(f"Rendering at {args.width}x{args.height} (scale {scale}, {width}x{height} logical) into {args.out}/")
     overflowed = []
-    for name in args.screens or [*SCREENS, *POPUPS]:
+    for name in args.screens or [*SCREENS, *POPUPS, *VARIANTS]:
         screen = build_screen(name)
         screen.resize(width, height)
         screen.show()
-        app.processEvents()
+        settle(app)
         needed = screen.minimumSizeHint().height()
         # Too wide matters as much as too tall: the window takes the largest minimum size of
         # any screen, so one line that can't wrap pushes every screen past both panel edges.

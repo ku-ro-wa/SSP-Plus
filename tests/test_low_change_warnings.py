@@ -240,5 +240,5 @@ class TestPaymentCopy:
         payment.on_enter()
 
         text = payment.view.suggestion_banner._label.text()
-        assert 'Max payment we can receive' in text
+        assert 'or less to get all your change in coins' in text
         assert MSG_UNGIVEN_CHANGE in text
