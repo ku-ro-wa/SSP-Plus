@@ -18,3 +18,11 @@ def qr_pixmap(data: str, size: int = 180) -> QPixmap:
     pixmap = QPixmap()
     pixmap.loadFromData(buf.getvalue(), "PNG")
     return pixmap.scaled(size, size) if not pixmap.isNull() else pixmap
+
+
+def wifi_join_payload(ssid: str) -> str:
+    """The standard Wi-Fi QR payload for an open network (no password), which the
+    iPhone and Android cameras offer to join. Backslash, ';', ',', ':' and '"' in
+    the name are escaped with a backslash, as the format requires."""
+    escaped = "".join("\\" + ch if ch in '\\;,:"' else ch for ch in ssid)
+    return f"WIFI:T:nopass;S:{escaped};;"

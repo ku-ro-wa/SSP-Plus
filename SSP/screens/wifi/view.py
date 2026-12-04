@@ -6,7 +6,7 @@ from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel
 from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.theme import COLORS, FONT
-from ui.qr import qr_pixmap
+from ui.qr import qr_pixmap, wifi_join_payload
 from ui.widgets import BackButton, Header, OtpEntryPanel, ReaderHint, StatusBanner, nav_row
 
 
@@ -44,8 +44,7 @@ class WifiScreenView(QWidget):
         guide_title.setAlignment(Qt.AlignLeft)
         guide_title.setStyleSheet(f"color: {COLORS['text']}; font-size: {FONT['size_xl']}px; font-weight: 700;")
 
-        self.guide_text = QLabel("")
-        self.set_network_name(None)
+        self.guide_text = QLabel("")  # the steps, set by set_network_name()
         self.guide_text.setAlignment(Qt.AlignLeft)
         self.guide_text.setWordWrap(True)
         self.guide_text.setFixedWidth(600)
@@ -72,13 +71,18 @@ class WifiScreenView(QWidget):
         url_column.addWidget(self.vpn_note)
         url_column.addStretch()
 
-        self.portal_qr_label = QLabel("")
-        self.portal_qr_label.setAlignment(Qt.AlignCenter)
+        # Two QR codes in step order: join the kiosk's network (only when it runs its own
+        # hotspot, ADR 0007), then open the upload page. Each has a caption, so a customer
+        # knows which to scan first.
+        self.join_qr_label, self.join_qr_column = self._captioned_qr("1. Join Wi-Fi")
+        self.portal_qr_label, self.portal_qr_column = self._captioned_qr("2. Upload page")
+        self.portal_qr_caption = self.portal_qr_column.itemAt(1).widget()
 
-        # QR beside the address, not under it: stacked, the page is taller than the screen
+        # QRs beside the address, not under it: stacked, the page is taller than the screen
         portal_row = QHBoxLayout()
         portal_row.setSpacing(24)
-        portal_row.addWidget(self.portal_qr_label)
+        portal_row.addLayout(self.join_qr_column)
+        portal_row.addLayout(self.portal_qr_column)
         portal_row.addLayout(url_column)
         portal_row.addStretch()
 
@@ -119,19 +123,42 @@ class WifiScreenView(QWidget):
         body_layout.addStretch(2)
 
         body_layout.addLayout(nav_row(self.back_button))
+        self.set_network_name(None)  # until the controller knows about the hotspot
+
+    @staticmethod
+    def _captioned_qr(caption):
+        """A QR image with a short caption under it; returns (image label, column)."""
+        image = QLabel("")
+        image.setAlignment(Qt.AlignCenter)
+        text = QLabel(caption)
+        text.setAlignment(Qt.AlignCenter)
+        text.setStyleSheet(f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600;")
+        column = QVBoxLayout()
+        column.setSpacing(4)
+        column.addWidget(image)
+        column.addWidget(text)
+        return image, column
 
     def set_network_name(self, ssid):
-        """Name the network to join: the kiosk's own hotspot (open, no password) when it
-        runs one, else just "the same network", for a kiosk on a shared network."""
-        if ssid:
-            step_one = f"1. Join the Wi-Fi network <b>{escape(ssid)}</b> (no password)."
+        """Name the network to join, with a QR code that joins it: the kiosk's own
+        hotspot (open, no password) when it runs one. Without one (a kiosk on a shared
+        network) there's nothing to join, so just "the same network" and one QR code."""
+        hotspot = bool(ssid)
+        self.join_qr_label.setVisible(hotspot)
+        self.join_qr_column.itemAt(1).widget().setVisible(hotspot)
+        self.portal_qr_caption.setText("2. Upload page" if hotspot else "Upload page")
+        if hotspot:
+            self.join_qr_label.setPixmap(qr_pixmap(wifi_join_payload(ssid), size=160))
+            steps = (
+                f"1. Scan QR code 1, or join the Wi-Fi network <b>{escape(ssid)}</b> (no password).<br>"
+                "2. Scan QR code 2 or open the address, and upload your PDF file(s).<br>"
+            )
         else:
-            step_one = "1. Connect your phone to the same network as this kiosk."
-        self.guide_text.setText(
-            f"{step_one}<br>"
-            "2. Scan the QR code or open the address below, and upload your PDF file(s).<br>"
-            "3. Type the 6-digit code shown after the upload on the keypad."
-        )
+            steps = (
+                "1. Connect your phone to the same network as this kiosk.<br>"
+                "2. Scan the QR code or open the address, and upload your PDF file(s).<br>"
+            )
+        self.guide_text.setText(steps + "3. Type the 6-digit code shown after the upload on the keypad.")
 
     def set_portal_hint(self, url: str):
         """Show the live upload-portal URL and a scannable QR of it."""
