@@ -3,11 +3,13 @@
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame)
 from PyQt5.QtCore import Qt, pyqtSignal
 
+from config import get_config
+from managers.denominations import PESO
 from managers.voucher_manager import MSG_UNGIVEN_CHANGE
 from ui.dialogs import MessageDialog
 from ui.icons import icon
 from ui.theme import COLORS, FONT
-from ui.widgets import Header, LowChangeBanner, ReaderHint, SecondaryButton, StatusBanner
+from ui.widgets import Header, LowChangeBanner, READER_HINT_NO_KEYPAD, ReaderHint, SecondaryButton, StatusBanner
 
 
 # Shown for a while after a power cut or crash, the same whether or not anything
@@ -49,13 +51,16 @@ class IdleScreenView(QWidget):
         )
 
         # --- Supported Formats Label ---
-        self.bottom_info = QLabel("Supported Format: PDF Files Only")
+        config = get_config()
+        self.bottom_info = QLabel(
+            f"PDF files only  \u00b7  B&W {PESO}{config.black_and_white_price:g} a page, "
+            f"color {PESO}{config.color_price:g} a page")
         self.bottom_info.setAlignment(Qt.AlignCenter)
         self.bottom_info.setStyleSheet(
             f"color: {COLORS['text_secondary']}; font-size: {FONT['size_md']}px;"
         )
 
-        self.reader_hint = ReaderHint()
+        self.reader_hint = ReaderHint(text=READER_HINT_NO_KEYPAD)
         self.status_banner = StatusBanner()
         self.low_change_banner = LowChangeBanner()
 

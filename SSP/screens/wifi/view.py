@@ -1,5 +1,7 @@
 # screens/wifi/view.py
 
+from html import escape
+
 from PyQt5.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel
 from PyQt5.QtCore import Qt, pyqtSignal
 
@@ -42,11 +44,8 @@ class WifiScreenView(QWidget):
         guide_title.setAlignment(Qt.AlignLeft)
         guide_title.setStyleSheet(f"color: {COLORS['text']}; font-size: {FONT['size_xl']}px; font-weight: 700;")
 
-        self.guide_text = QLabel(
-            '1. Connect your phone to the same network as this kiosk.<br>'
-            '2. Open the address below in a browser and upload your PDF file(s).<br>'
-            '3. Type the 6-digit code shown after the upload on the keypad.'
-        )
+        self.guide_text = QLabel("")
+        self.set_network_name(None)
         self.guide_text.setAlignment(Qt.AlignLeft)
         self.guide_text.setWordWrap(True)
         self.guide_text.setFixedWidth(600)
@@ -120,6 +119,19 @@ class WifiScreenView(QWidget):
         body_layout.addStretch(2)
 
         body_layout.addLayout(nav_row(self.back_button))
+
+    def set_network_name(self, ssid):
+        """Name the network to join: the kiosk's own hotspot (open, no password) when it
+        runs one, else just "the same network", for a kiosk on a shared network."""
+        if ssid:
+            step_one = f"1. Join the Wi-Fi network <b>{escape(ssid)}</b> (no password)."
+        else:
+            step_one = "1. Connect your phone to the same network as this kiosk."
+        self.guide_text.setText(
+            f"{step_one}<br>"
+            "2. Scan the QR code or open the address below, and upload your PDF file(s).<br>"
+            "3. Type the 6-digit code shown after the upload on the keypad."
+        )
 
     def set_portal_hint(self, url: str):
         """Show the live upload-portal URL and a scannable QR of it."""

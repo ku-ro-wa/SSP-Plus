@@ -44,7 +44,7 @@ class EmailScreenView(QWidget):
 
         self.guide_text = QLabel(
             '1. Email your PDF file(s) to the address below, with the keyword in the subject line.<br>'
-            '2. You will get a reply with a 6-digit code and a QR code.<br>'
+            '2. A reply with a 6-digit code and a QR code arrives, usually within a minute.<br>'
             '3. Type that code on the keypad.'
         )
         self.guide_text.setAlignment(Qt.AlignLeft)

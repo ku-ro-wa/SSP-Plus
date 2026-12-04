@@ -249,14 +249,16 @@ class ElidedLabel(QLabel):
 
 
 READER_HINT = "Hold your QR code up to the reader, or type your code."
+# Idle and the homepage have no keypad: a typed code goes in on the Wi-Fi or Email screen
+READER_HINT_NO_KEYPAD = "Already uploaded? Hold your QR code up to the reader, or open Wi-Fi or Email to type the code."
 
 
 class ReaderHint(QLabel):
     """The kiosk QR reader's one-line hint, shown on idle, the homepage and both code screens.
     Hidden when QR_READER_PORT is blank: with no reader, nothing reads the QR code it asks for."""
 
-    def __init__(self, parent=None):
-        super().__init__(READER_HINT, parent)
+    def __init__(self, parent=None, text=READER_HINT):
+        super().__init__(text, parent)
         self.setAlignment(Qt.AlignCenter)
         self.setWordWrap(True)
         self.setStyleSheet(f"color: {COLORS['text_secondary']}; font-size: {FONT['size_md']}px; font-weight: 600;")

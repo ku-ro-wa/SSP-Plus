@@ -80,6 +80,7 @@ def fill_live_content(name, screen):
     at its tallest: an empty address and QR hid the bottom being cut off."""
     if name == "wifi":
         screen.view.set_portal_hint("https://10.3.141.1:8000/upload")
+        screen.view.set_network_name("AIO-SPARK")  # the kiosk's hotspot, as deployed
     elif name == "email":
         screen.view.set_email_hint("aiospark.uploads@gmail.com", "PRINT")
     if name in ("wifi", "email"):
