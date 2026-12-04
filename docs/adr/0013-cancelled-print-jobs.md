@@ -1,6 +1,6 @@
 # Cancelled print jobs: detect them, and let the customer cancel
 
-_Status: draft. Builds on ADR 0010 (multiple files per transaction) and ADR 0011 (power loss
+_Status: accepted (kiosk-tested 2026-12-04). Builds on ADR 0010 (multiple files per transaction) and ADR 0011 (power loss
 recovery, whose print plan and page count this reuses). Kiosk checks 2026-12-03 below._
 
 `PrinterThread.wait_for_print_completion()` counts a job as printed once its id has left
@@ -133,3 +133,13 @@ out, counted by the printer.
   customer gets a Voucher and the operator an SMS.
 - The cancel button can't take back sheets already in the printer's path; the confirmation
   says so.
+
+## Kiosk results, 2026-12-04
+
+- **Cancel printing during page 4 of a 5-page B&W job (₱3 a page, job 260):** pages 5 and 4
+  came out, then a blank sheet. The count settled at 2 of 5, and the Voucher was ₱9 for the
+  3 pages that didn't print. No SMS.
+- **Cancel during the second file of a two-file job (jobs 261 and 262):** the first file's
+  page counted in full, and the Voucher was ₱9 for the second file's 3 pages. A blank sheet
+  came out.
+- **The button disappeared** once the last page of a 2-page job started printing.
