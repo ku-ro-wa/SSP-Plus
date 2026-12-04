@@ -93,6 +93,21 @@ def fill_live_content(name, screen):
         screen.view.update_page_count(2)
         screen.view.show_preview(sample_page_image(), 2)
         screen.view.show_status("Scan timed out after 60s — check the scanner connection.")
+    if name == "scan_destination":
+        # Two scanned pages with their thumbnails, and the digital copy's fee on its card
+        from PyQt5.QtGui import QPixmap
+        page = QPixmap(sample_page_image()).scaledToHeight(300)
+        screen.view.set_summary(2)
+        screen.view.set_digital_fee(5)
+        for number in (1, 2):
+            screen.view.add_thumbnail(number, page)
+    if name == "scan_result":
+        # The code and address after a paid digital copy, before a print that's still to come
+        from datetime import datetime, timedelta
+        screen.view.set_network_name("AIO-SPARK")  # the kiosk's hotspot, as deployed
+        screen.view.set_portal_hint("https://10.3.141.1:8000/redeem")
+        screen.view.set_otp("482913", datetime.now() + timedelta(hours=12))
+        screen.view.set_continue_mode(True)
     if name == "reports":
         seed_report_rows(screen.model.db_manager)
         screen.on_enter()

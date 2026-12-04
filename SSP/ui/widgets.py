@@ -15,6 +15,7 @@ from PyQt5.QtWidgets import (
 from config import get_config
 from managers.voucher_manager import MSG_UNGIVEN_CHANGE, typed_code
 from ui.icons import icon, icon_path, svg_widget
+from ui.qr import qr_pixmap
 from ui.theme import (
     CARD_QSS, COLORS, DANGER_BUTTON_QSS, FONT, HEADER_QSS, PRIMARY_BUTTON_QSS, RADIUS,
     SECONDARY_BUTTON_QSS, status_banner_qss,
@@ -73,6 +74,29 @@ class Header(QFrame):
         )
         layout.addWidget(wordmark_label)
         layout.addStretch()
+
+
+class CaptionedQr(QWidget):
+    """A QR image with a short caption under it, such as "1. Join Wi-Fi". Hide the
+    whole widget to drop both."""
+
+    def __init__(self, caption, size=160, parent=None):
+        super().__init__(parent)
+        self._size = size
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.image = QLabel("")
+        self.image.setAlignment(Qt.AlignCenter)
+        self.caption = QLabel(caption)
+        self.caption.setAlignment(Qt.AlignCenter)
+        self.caption.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600;")
+        layout.addWidget(self.image)
+        layout.addWidget(self.caption)
+
+    def set_data(self, data):
+        self.image.setPixmap(qr_pixmap(data, size=self._size))
 
 
 class Card(QFrame):

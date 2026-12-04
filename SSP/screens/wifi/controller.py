@@ -80,10 +80,7 @@ class WifiController(QWidget):
         self.view.clear_otp_input()
         self.view.show_status("")
         self._refresh_lock()
-        # Same rule as the homepage's Wi-Fi card: in SIM_MODE no hotspot is running
-        config = get_config()
-        hotspot = config.wifi_hotspot_enabled and not config.sim_mode
-        self.view.set_network_name(config.wifi_hotspot_ssid if hotspot else None)
+        self.view.set_network_name(get_config().customer_hotspot_ssid)
         try:
             webapp_thread = getattr(self.main_app, "webapp_thread", None)
             tls = getattr(webapp_thread, "tls_enabled", None)

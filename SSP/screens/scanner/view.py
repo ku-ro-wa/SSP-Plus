@@ -167,7 +167,10 @@ class ScannerScreenView(QWidget):
         self.status_banner.show_message(message, variant="error" if is_error else "success")
 
     def _update_colour_text(self, colour: bool):
-        self.colour_button.setText("Colour: on (slower)" if colour else "Colour: off (faster)")
+        # Says what the scan is now and what a tap does: a greyscale scan can only make a
+        # black-and-white copy, which a customer wanting a color photocopy has to know first
+        self.colour_button.setText("Scanning in color (slower) \u00b7 tap for black and white" if colour
+                                   else "Scanning in black and white \u00b7 tap for color (slower)")
 
     def _on_colour_toggled(self, colour: bool):
         self._update_colour_text(colour)

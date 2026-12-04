@@ -598,6 +598,15 @@ class Config:
             return "wlan0"
 
     @property
+    def customer_hotspot_ssid(self):
+        """The network customers are told to join, or None: the kiosk's own hotspot when
+        it runs one. Not in SIM_MODE, where a laptop runs no hotspot. The homepage card,
+        the Wi-Fi screen and the scan pickup screen all go by this."""
+        if self.wifi_hotspot_enabled and not self.sim_mode:
+            return self.wifi_hotspot_ssid
+        return None
+
+    @property
     def wifi_hotspot_ssid(self) -> str:
         """Network name phones see (an open network, no password)."""
         try:

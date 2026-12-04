@@ -222,9 +222,11 @@ class TestScannerScreen:
         return ScannerScreenView()
 
     def test_colour_button_states_its_cost(self, view):
-        assert "faster" in view.colour_button.text()
+        # Says what the scan is now and what a tap does, with color's cost
+        assert view.colour_button.text().startswith("Scanning in black and white")
+        assert "tap for color (slower)" in view.colour_button.text()
         view.colour_button.click()
-        assert "slower" in view.colour_button.text()
+        assert view.colour_button.text().startswith("Scanning in color (slower)")
 
     def test_toggling_announces_the_new_mode(self, view):
         seen = []

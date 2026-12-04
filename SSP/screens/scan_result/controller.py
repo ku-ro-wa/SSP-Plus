@@ -2,6 +2,7 @@
 
 from PyQt5.QtWidgets import QWidget, QGridLayout
 
+from config import get_config
 from managers.timeout_manager import TimeoutPolicy
 from managers.webapp_thread import scan_redeem_portal_url
 
@@ -31,7 +32,7 @@ class ScanResultController(QWidget):
         """The digital copy is already paid for. then_print: Continue goes on to
         the (also paid-for) print, which thank_you starts."""
         self.model.set_session(session, then_print)
-        self.view.set_otp(session.otp)
+        self.view.set_otp(session.otp, getattr(session, 'expires_at', None))
         self.view.set_continue_mode(self.model.has_pending_print())
 
     def _handle_done(self):
@@ -42,6 +43,7 @@ class ScanResultController(QWidget):
 
     def on_enter(self):
         print("Scan result screen entered")
+        self.view.set_network_name(get_config().customer_hotspot_ssid)
         try:
             webapp_thread = getattr(self.main_app, "webapp_thread", None)
             tls = getattr(webapp_thread, "tls_enabled", None)
