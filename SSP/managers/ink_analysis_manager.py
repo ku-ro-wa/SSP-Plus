@@ -70,7 +70,7 @@ class InkAnalysisManager:
                 opencv_image = cv2.cvtColor(np.array(page_image), cv2.COLOR_RGB2BGR)
 
                 # Analyze ink usage for this page
-                c, m, y, k = self._analyze_ink_usage(opencv_image)
+                c, m, y, k = self._analyze_ink_usage(opencv_image, ignore_white=False)
 
                 total_c += c
                 total_m += m
@@ -92,6 +92,7 @@ class InkAnalysisManager:
             black_cost, color_cost = self._calculate_job_costs(
                 avg_k, avg_c, avg_m, avg_y, analyzed_pages
             )
+            channel_costs = self._channel_costs(avg_c, avg_m, avg_y, analyzed_pages)
 
             print(f"DEBUG: Job costs calculated: Black {black_cost:.2f}%, Color {color_cost:.2f}%")
 
@@ -114,7 +115,8 @@ class InkAnalysisManager:
                 },
                 'job_costs': {
                     'black_cartridge_percent': black_cost,
-                    'color_cartridge_percent': color_cost
+                    'color_cartridge_percent': color_cost,
+                    **channel_costs
                 },
                 'timestamp': datetime.now()
             }
@@ -130,10 +132,12 @@ class InkAnalysisManager:
             traceback.print_exc()
             return self._create_error_result(str(e))
 
-    def _analyze_ink_usage(self, image_data, ignore_white=True):
+    def _analyze_ink_usage(self, image_data, ignore_white=False):
         """
         Analyzes a single image and returns its CMYK ink coverage percentages.
-        Based on the original ink.py analyze_ink_usage function.
+        Coverage is over the whole page by default, which is what the yield figures'
+        standard coverage means; ignore_white=True averages over inked pixels only and
+        overstates a sparse page many times over.
         """
         if ignore_white:
             white_mask = np.all(image_data == [255, 255, 255], axis=-1)
@@ -189,6 +193,18 @@ class InkAnalysisManager:
                 job_cost_color_percent = (1 / realistic_yield_color) * total_pages * 100
 
         return job_cost_black_percent, job_cost_color_percent
+
+    def _channel_costs(self, avg_c, avg_m, avg_y, total_pages,
+                       yield_color=None, standard_coverage=5.0):
+        """Percent of each colour tank a job uses, from that colour's own coverage."""
+        if yield_color is None:
+            yield_color = get_config().ink_yield_color_pages
+        out = {}
+        for name, avg in (('cyan', avg_c), ('magenta', avg_m), ('yellow', avg_y)):
+            out[f'{name}_percent'] = (
+                avg / (yield_color * standard_coverage) * total_pages * 100
+                if yield_color and avg > 0 else 0.0)
+        return out
 
     def _create_empty_result(self):
         """Create an empty result for when no pages are analyzed."""
@@ -271,10 +287,14 @@ class InkAnalysisManager:
             else:
                 # For color printing, deduct from all colors
                 print("DEBUG: Color printing - deducting from all CMYK colors")
-                color_cost = job_costs['color_cartridge_percent'] * copies_factor
-                new_cyan = estimated_level_after(current_levels['cyan'], color_cost)
-                new_magenta = estimated_level_after(current_levels['magenta'], color_cost)
-                new_yellow = estimated_level_after(current_levels['yellow'], color_cost)
+
+                def tank_cost(name):
+                    # Each tank by its own coverage; the shared figure for older results
+                    return job_costs.get(f'{name}_percent',
+                                         job_costs['color_cartridge_percent']) * copies_factor
+                new_cyan = estimated_level_after(current_levels['cyan'], tank_cost('cyan'))
+                new_magenta = estimated_level_after(current_levels['magenta'], tank_cost('magenta'))
+                new_yellow = estimated_level_after(current_levels['yellow'], tank_cost('yellow'))
                 new_black = estimated_level_after(
                     current_levels['black'], job_costs['black_cartridge_percent'] * copies_factor)
 
