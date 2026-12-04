@@ -41,6 +41,7 @@ PDF = os.path.join(os.path.dirname(__file__), '..', 'test_pdfs', 'Rootlocus-Plot
 
 class FakeAcceptors(QObject):
     coin_inserted = pyqtSignal(int)
+    old_five_inserted = pyqtSignal()
     bill_inserted = pyqtSignal(int)
     payment_status = pyqtSignal(str)
 
@@ -235,6 +236,23 @@ def test_reentering_payment_credits_each_coin_once(kiosk):
     model.on_enter()
     main_app.acceptors.coin_inserted.emit(1)
     assert model.amount_received == 1
+
+
+def test_old_design_five_is_credited_but_not_added_to_the_hopper_count(kiosk, db):
+    """The old ₱5 coin lands with the ₱10/₱20 coins, not in the ₱5 hopper, so paying
+    with it credits ₱5 but leaves the ₱5 count alone."""
+    main_app, model = kiosk
+    stock_hoppers(db, ones=10, fives=0)
+    start_payment(model)
+    cost = job_cost()
+    assert cost < 5
+    main_app.acceptors.old_five_inserted.emit()
+    wait_for(lambda: {'voucher', 'thank_you'} & set(main_app.screens), "payment to finish")
+    finish(main_app, model)
+    assert logged_row(db)['amount_paid'] == 5
+    counts = {int(i['denomination']): i['count'] for i in db.get_cash_inventory() if i['type'] == 'coin'}
+    assert counts.get(5, 0) == 0                 # the old ₱5 isn't in the hopper
+    assert counts.get(1, 0) == 10 - (5 - cost)   # change came out of the ₱1 hopper
 
 
 def test_back_is_ignored_while_change_is_dispensing(kiosk, db, monkeypatch):
