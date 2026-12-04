@@ -18,6 +18,8 @@ class PersistentGPIO(QObject):
 
     # Global signals
     coin_inserted = pyqtSignal(int)
+    # Old-design ₱5 coin (₱5 credit, but it never falls into the ₱5 hopper)
+    old_five_inserted = pyqtSignal()
     bill_inserted = pyqtSignal(int)
     payment_status = pyqtSignal(str)
 
@@ -267,7 +269,10 @@ class PersistentGPIO(QObject):
             # Process coin timeout
             if self.coin_pulse_count > 0 and (current_time - self.coin_last_pulse_time > self.COIN_TIMEOUT):
                 coin_value = self._get_coin_value(self.coin_pulse_count)
-                if coin_value > 0:
+                if coin_value > 0 and self.is_old_five_pulse_count(self.coin_pulse_count):
+                    self.old_five_inserted.emit()
+                    print(f"Coin processed: ₱{coin_value} (old design, not hopper-bound)")
+                elif coin_value > 0:
                     self.coin_inserted.emit(coin_value)
                     print(f"Coin processed: ₱{coin_value}")
                 else:
@@ -295,6 +300,11 @@ class PersistentGPIO(QObject):
                 print(f"WARNING: Bill ignored: {self.bill_ignored_pulses} pulse(s) outside "
                       f"{self.BILL_PULSE_MIN_MS:g}-{self.BILL_PULSE_MAX_MS:g}ms, nothing credited")
                 self.bill_ignored_pulses = 0
+
+    @staticmethod
+    def is_old_five_pulse_count(pulse_count):
+        """The old-design ₱5 coin (14 pulses, 13-15 accepted) lands with the ₱10/₱20 coins."""
+        return 13 <= pulse_count <= 15
 
     def _get_coin_value(self, pulse_count):
         """Get coin value based on pulse count, as this kiosk's acceptor is programmed

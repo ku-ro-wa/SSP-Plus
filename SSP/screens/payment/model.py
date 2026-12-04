@@ -104,6 +104,7 @@ class CarriedCredit:
     payment_data: dict    # the job it was put in for, for the cancelled transaction row
     total_cost: float
     journal_id: Optional[str] = None  # its payment journal row (ADR 0011)
+    old_five: int = 0     # old-design ₱5 coins in `amount`; not in `cash` (not hopper-bound)
 
 
 # Screens a customer can be on while their Carried Credit is kept. Navigating
@@ -304,6 +305,7 @@ class PaymentModel(QObject):
         self.amount_received = 0
         self.payment_data = None
         self.cash_received = {}
+        self.old_five_received = 0
         self.payment_processing = False
         self.payment_ready = False
         self.gpio_thread = None
@@ -328,7 +330,8 @@ class PaymentModel(QObject):
         if self.journal_id is None:
             self.journal_id = uuid.uuid4().hex
         self.journal.record(self.journal_id, self.cash_received, self.total_cost,
-                            self.payment_data, payment_ref=payment_ref)
+                            self.payment_data, payment_ref=payment_ref,
+                            old_five=self.old_five_received)
 
     def is_print_job(self):
         """False for a digital-only scan: just the fee, nothing to print."""
@@ -431,6 +434,7 @@ class PaymentModel(QObject):
         self.total_cost = payment_data['total_cost']
         self.amount_received = 0
         self.cash_received = {}
+        self.old_five_received = 0
         self.payment_ready = False
         self.digital_session = None
         self.digital_refund = None
@@ -470,6 +474,9 @@ class PaymentModel(QObject):
         # so connect only once: each extra connection credited every coin/bill again.
         if getattr(self, '_connected_gpio', None) is not self.persistent_gpio:
             self.persistent_gpio.coin_inserted.connect(self.on_coin_inserted)
+            old_five = getattr(self.persistent_gpio, 'old_five_inserted', None)
+            if old_five is not None:
+                old_five.connect(self.on_old_five_inserted)
             self.persistent_gpio.bill_inserted.connect(self.on_bill_inserted)
             self.persistent_gpio.payment_status.connect(self.payment_status_updated.emit)
             self._connected_gpio = self.persistent_gpio
@@ -518,13 +525,22 @@ class PaymentModel(QObject):
         self.payment_status_updated.emit(status_text)
         self.payment_mode_changed.emit(False)
 
-    def on_coin_inserted(self, coin_value):
+    def on_old_five_inserted(self):
+        """Old-design ₱5 coin: credited as ₱5, but it doesn't fall into the ₱5 hopper,
+        so it stays out of cash_received (and so out of the ₱5 count in cash_inventory).
+        The journal keeps it apart (old_five), so a power cut still owes it but doesn't count it."""
+        self.on_coin_inserted(5, hopper_bound=False)
+
+    def on_coin_inserted(self, coin_value, hopper_bound=True):
         """Handles coin insertion."""
         if not self.payment_ready:
             return
 
         self.amount_received += coin_value
-        self.cash_received[coin_value] = self.cash_received.get(coin_value, 0) + 1
+        if hopper_bound:
+            self.cash_received[coin_value] = self.cash_received.get(coin_value, 0) + 1
+        else:
+            self.old_five_received += 1
         self._journal_payment()
         self.amount_received_updated.emit(self.amount_received)
         self._update_payment_status()
@@ -797,6 +813,7 @@ class PaymentModel(QObject):
         # Reset payment state
         self.amount_received = 0
         self.cash_received = {}
+        self.old_five_received = 0
         self.payment_processing = False
         # Only the change path cleared this, so an exact payment (no change,
         # e.g. Vouchers covering the cost) left the next customer unable to complete.
@@ -826,10 +843,11 @@ class PaymentModel(QObject):
         self.carried_credit = CarriedCredit(
             amount=int(self.amount_received), cash=dict(self.cash_received),
             payment_data=self.payment_data, total_cost=self.total_cost,
-            journal_id=self.journal_id)
+            journal_id=self.journal_id, old_five=self.old_five_received)
         print(f"Payment left unfinished: P{self.amount_received} kept as carried credit")
         self.amount_received = 0
         self.cash_received = {}
+        self.old_five_received = 0
         self.journal_id = None
 
     def _restore_carried_credit(self):
@@ -840,6 +858,7 @@ class PaymentModel(QObject):
             return
         self.amount_received = credit.amount
         self.cash_received = dict(credit.cash)
+        self.old_five_received = credit.old_five
         self.journal_id = credit.journal_id
         print(f"Carried credit restored: P{credit.amount}")
         self.amount_received_updated.emit(self.amount_received)
@@ -1297,6 +1316,7 @@ class PaymentModel(QObject):
             self.amount_received = 0
             self.total_cost = 0
             self.cash_received = {}
+            self.old_five_received = 0
             self._clear_vouchers()
 
             # Reset payment data

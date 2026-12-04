@@ -136,6 +136,21 @@ class TestRecoveryWhilePaying:
         assert journal(db) == []
         assert [r['amount_owed'] for r in owed(db)] == [1]
 
+    def test_old_design_fives_are_owed_but_not_counted_in_the_hopper(self, kiosk, db, monkeypatch):
+        main_app, model = kiosk
+        start_payment(model)
+        monkeypatch.setattr(model, '_auto_complete_payment', lambda: None)  # power goes as it completes
+        main_app.acceptors.old_five_inserted.emit()
+        [entry] = journal(db)
+        assert (entry['cash_received'], entry['old_five']) == ({}, 1)
+        before = inventory(db)
+
+        [result] = recover(db)
+
+        assert result['amount_owed'] == 5
+        assert tx_rows(db)[0]['amount_paid'] == 5
+        assert inventory(db).get((5, 'coin'), 0) == before.get((5, 'coin'), 0)
+
     def test_cut_after_the_change_came_out_owes_all_but_the_coins(self, kiosk, db, monkeypatch):
         main_app, model = kiosk
         stock_hoppers(db, ones=20, fives=20)

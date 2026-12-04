@@ -389,11 +389,12 @@ itself isn't affected by any of this.
 meant for when someone empties the cash box. Doing it now records a test collection. That's
 fine; write "test collection" in the results.
 
-**Known mismatch (old-design ₱5 coins):** the acceptor takes the old ₱5 coin (14 pulses,
-credited as ₱5), but it doesn't fall into the ₱5 hopper; it lands with the ₱10/₱20 coins.
-The app still adds it to the ₱5 count, so that count overstates the hopper by the old coins
-received. Collect cash's total stays right, since it counts those coins. Zero the ₱5 count in
-Kiosk Admin when the hopper is checked or while ₱5 change isn't being served.
+**Old-design ₱5 coins:** the acceptor takes the old ₱5 coin (14 pulses, credited as ₱5), but
+it doesn't fall into the ₱5 hopper; it lands with the ₱10/₱20 coins. The app credits the
+payment but does not add the coin to the ₱5 count, which tracks the hopper only. Collect cash
+works from the app's counts, so its total leaves these coins out: count the old ₱5s in the
+cash box by hand and add them to the collection. (After a power cut mid-payment, an old ₱5
+is still part of what the customer is owed.)
 
 1. In Kiosk Admin, tap **Collect cash**. A dialog lists every coin and bill with its
    count, and a total. Take a photo of it. Check it fits on the screen, with both buttons

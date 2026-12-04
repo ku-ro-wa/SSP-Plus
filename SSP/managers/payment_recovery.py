@@ -124,7 +124,8 @@ def _recover_one(db, entry, now):
         stage = STAGE_PAYMENT
         ref = ref or uuid.uuid4().hex
         cash_by_denom = entry['cash_received']
-        cash = sum(d * n for d, n in cash_by_denom.items())
+        # Old-design ₱5s count toward what's owed but never toward the hopper's count.
+        cash = sum(d * n for d, n in cash_by_denom.items()) + 5 * int(entry.get('old_five') or 0)
         applied = _voucher_value_applied(conn, entry['payment_ref'])
         coins_out = {1: int(entry['coins_1_out'] or 0), 5: int(entry['coins_5_out'] or 0)}
         dispensed = coins_out[1] + 5 * coins_out[5]

@@ -30,8 +30,16 @@ import sqlite3
 from datetime import datetime
 
 
-def _cash_json(cash):
-    return json.dumps({str(int(d)): int(n) for d, n in (cash or {}).items() if n})
+# Old-design ₱5 coins, journaled apart from the hopper-bound ₱5s: owed to the
+# customer after a power cut, but never added to the ₱5 hopper count.
+OLD_FIVE_KEY = 'old5'
+
+
+def _cash_json(cash, old_five=0):
+    data = {str(int(d)): int(n) for d, n in (cash or {}).items() if n}
+    if old_five:
+        data[OLD_FIVE_KEY] = int(old_five)
+    return json.dumps(data)
 
 
 def _summary_json(payment_data):
@@ -66,7 +74,7 @@ class PaymentJournal:
             print(f"WARNING: payment journal write failed: {e}")
             return False
 
-    def record(self, journal_id, cash, total_cost, payment_data, payment_ref=None):
+    def record(self, journal_id, cash, total_cost, payment_data, payment_ref=None, old_five=0):
         """Create or update the payment's row with what has been put in so far.
         Never touches the coins counted out, and never clears a payment_ref
         once set (a later coin is recorded without one)."""
@@ -82,7 +90,7 @@ class PaymentJournal:
                    source = excluded.source,
                    summary = COALESCE(excluded.summary, summary),
                    updated_at = excluded.updated_at""",
-            (journal_id, payment_ref, _cash_json(cash), float(total_cost or 0),
+            (journal_id, payment_ref, _cash_json(cash, old_five), float(total_cost or 0),
              (payment_data or {}).get('source'), _summary_json(payment_data), now, now))
 
     def coin_out(self, journal_id, denomination):
@@ -162,9 +170,11 @@ def read_entries(conn):
     for row in cursor.fetchall():
         entry = dict(row)
         try:
-            entry['cash_received'] = {int(d): int(n) for d, n in json.loads(entry['cash_received'] or '{}').items()}
-        except (ValueError, TypeError):
-            entry['cash_received'] = {}
+            cash = json.loads(entry['cash_received'] or '{}')
+            entry['old_five'] = int(cash.pop(OLD_FIVE_KEY, 0))
+            entry['cash_received'] = {int(d): int(n) for d, n in cash.items()}
+        except (ValueError, TypeError, AttributeError):
+            entry['cash_received'], entry['old_five'] = {}, 0
         try:
             entry['summary'] = json.loads(entry['summary']) if entry['summary'] else None
         except (ValueError, TypeError):

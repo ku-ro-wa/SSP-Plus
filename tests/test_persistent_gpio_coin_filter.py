@@ -21,6 +21,8 @@ def make_gpio(monkeypatch):
         gpio = pg.PersistentGPIO()
         gpio.coins = []
         gpio.coin_inserted.connect(gpio.coins.append)
+        gpio.old_fives = []
+        gpio.old_five_inserted.connect(lambda: gpio.old_fives.append(5))
         gpio.enable_payment()
         return gpio
 
@@ -83,7 +85,6 @@ def test_pulse_spanning_tick_wraparound_is_measured(make_gpio):
 
 @pytest.mark.parametrize('pulses, value', [
     (3, 1), (4, 1), (5, 5), (6, 5), (8, 10), (9, 10), (11, 20), (12, 20),
-    (13, 5), (14, 5), (15, 5),  # old-design P5 coin sends 14
 ])
 def test_pulse_counts_map_to_the_kiosk_acceptors_coins(make_gpio, pulses, value):
     gpio = make_gpio(COIN_PULSE_FILTER='true')
@@ -91,6 +92,18 @@ def test_pulse_counts_map_to_the_kiosk_acceptors_coins(make_gpio, pulses, value)
         pulse(gpio, i * 100, 68)  # ~68 ms pulses, as measured on the kiosk
     finish_coin(gpio)
     assert gpio.coins == [value]
+
+
+@pytest.mark.parametrize('pulses', [13, 14, 15])
+def test_old_design_five_has_its_own_signal(make_gpio, pulses):
+    """The old ₱5 coin (14 pulses) credits ₱5 but lands with the ₱10/₱20 coins, not
+    in the ₱5 hopper, so it isn't reported as a hopper-bound ₱5 coin."""
+    gpio = make_gpio(COIN_PULSE_FILTER='true')
+    for i in range(pulses):
+        pulse(gpio, i * 100, 68)
+    finish_coin(gpio)
+    assert gpio.coins == []
+    assert gpio.old_fives == [5]
 
 
 @pytest.mark.parametrize('pulses', [1, 2, 7, 10, 16])
