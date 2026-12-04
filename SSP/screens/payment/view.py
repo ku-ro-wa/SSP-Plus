@@ -150,13 +150,16 @@ class PaymentScreenView(QWidget):
         self.setLayout(main_layout)
 
     def _add_voucher_entry(self, layout):
-        """"Use a voucher": a button that reveals a code entry, plus the list
-        of Vouchers Applied so far with what each will have left."""
+        """"Use a voucher": a button that opens and closes a code entry, plus the
+        list of Vouchers Applied so far with what each will have left."""
         row = QHBoxLayout()
         row.setSpacing(6)
+        row.addStretch()
         self.use_voucher_btn = SecondaryButton("Use a voucher")
         self.use_voucher_btn.setMinimumHeight(44)
-        self.use_voucher_btn.clicked.connect(self._show_voucher_input)
+        # Keeps its "Use a voucher" width while it reads "Close", so the row doesn't shift
+        self.use_voucher_btn.setMinimumWidth(self.use_voucher_btn.sizeHint().width())
+        self.use_voucher_btn.clicked.connect(self._toggle_voucher_input)
         row.addWidget(self.use_voucher_btn)
 
         self.voucher_input = VoucherCodeInput()  # at most 8 characters, shown XXXX-XXXX
@@ -172,8 +175,12 @@ class PaymentScreenView(QWidget):
         self.apply_voucher_btn = PrimaryButton("Apply")
         self.apply_voucher_btn.setMinimumHeight(44)
         self.apply_voucher_btn.clicked.connect(self._submit_voucher)
-        row.addWidget(self.voucher_input, 1)
+        # Sized for a code (XXXX-XXXX), not the screen: stretched across it, it was a wide
+        # empty box (kiosk photo)
+        self.voucher_input.setFixedWidth(360)
+        row.addWidget(self.voucher_input)
         row.addWidget(self.apply_voucher_btn)
+        row.addStretch()
         layout.addLayout(row)
 
         # The touchscreen has no keyboard, so the code is typed on this keypad.
@@ -206,6 +213,16 @@ class PaymentScreenView(QWidget):
         self.summary_label.setVisible(not visible)
         self.money_label.setVisible(not visible)
         self.receipt_divider.setVisible(not visible)
+        # The same button closes it, which brings the receipt and money lines back
+        self.use_voucher_btn.setText("Close" if visible else "Use a voucher")
+
+    def _toggle_voucher_input(self):
+        if self.voucher_keypad.isHidden():
+            self._show_voucher_input()
+        else:
+            self.voucher_input.clear()
+            self._set_voucher_input_visible(False)
+            self.voucher_entry_activity.emit()
 
     def _show_voucher_input(self):
         self._set_voucher_input_visible(True)
@@ -220,6 +237,10 @@ class PaymentScreenView(QWidget):
 
     def show_voucher_message(self, message, is_error):
         self.voucher_banner.show_message(message, "error" if is_error else "success")
+        if not is_error:
+            # Applied: the entry has done its job, and the customer pays the rest in cash.
+            # A wrong code leaves it open to try again.
+            self._set_voucher_input_visible(False)
 
     def update_vouchers(self, vouchers):
         """vouchers: [AppliedVoucher] in the order Applied."""

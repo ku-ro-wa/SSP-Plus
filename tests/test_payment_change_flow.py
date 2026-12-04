@@ -755,7 +755,28 @@ class TestVoucherEntryOnScreen:
             assert view.vouchers_label.text() == f"Voucher ••••-{code[-4:]}: \u20b12 applied, \u20b10 left"
             assert code not in view.vouchers_label.text()
             assert screen.model.amount_owed == job_cost() - 2
+            # Applied: the entry closes and the receipt and money lines come back
+            assert view.voucher_input.isHidden() and not view.money_label.isHidden()
             assert "Use a voucher" == view.use_voucher_btn.text()
+        finally:
+            screen.on_leave()
+
+    def test_the_entry_closes_with_the_same_button(self, kiosk, db):
+        from screens.payment.controller import PaymentController
+        main_app, model = kiosk
+        screen = PaymentController(main_app)
+        main_app.stacked_widget = SimpleNamespace(currentWidget=lambda: screen)
+        screen.set_payment_data(job())
+        screen.on_enter()
+        view = screen.view
+        try:
+            view.use_voucher_btn.click()
+            assert not view.voucher_keypad.isHidden() and view.use_voucher_btn.text() == "Close"
+            view.voucher_input.setText("ABCD")
+            view.use_voucher_btn.click()
+            assert view.voucher_keypad.isHidden() and view.voucher_input.text() == ""
+            assert not view.summary_label.isHidden() and not view.money_label.isHidden()
+            assert view.use_voucher_btn.text() == "Use a voucher"
         finally:
             screen.on_leave()
 
