@@ -134,3 +134,20 @@ class TestUpdateAfterPrintKeepsTheFloor:
         mgr.update_database_after_print(result, copies=2, color_mode="Color")
 
         assert db.update_cmyk_ink_levels.call_args[0] == (96.0, 96.0, 96.0, 98.0)
+
+
+class TestWholePageCoverage:
+    def test_sparse_text_page_costs_a_fraction_of_a_percent(self):
+        import numpy as np
+        page = np.full((1000, 1000, 3), 255, dtype=np.uint8)
+        page[:30, :] = 0  # 3% of the page solid black
+        c, m, y, k = InkAnalysisManager()._analyze_ink_usage(page)
+        assert k == pytest.approx(3.0, abs=0.01)
+        assert c == pytest.approx(0, abs=0.01)
+
+    def test_channels_are_charged_separately(self):
+        mgr = InkAnalysisManager()
+        costs = mgr._channel_costs(10.0, 5.0, 0.0, 1, yield_color=1000)
+        assert costs['cyan_percent'] == pytest.approx(0.2)
+        assert costs['magenta_percent'] == pytest.approx(0.1)
+        assert costs['yellow_percent'] == 0
