@@ -121,8 +121,8 @@ Each item needs a team or supervisor decision before work starts. The questions 
   - Each printed job is rendered, its CMYK coverage is estimated (`ink_analysis_manager.py`), and a share of the tank is subtracted. `show_screen()` blocks every customer screen when any colour drops to ≤20%.
   - Problems found:
     - **The yields are hardcoded at 17,000 pages for both black and colour** (`_calculate_job_costs`), whatever the printer model, and can't be configured. If the real bottle yield is lower, the estimate drains far too slowly and shows ink left when the tank is dry. Smart Tanks don't error when empty; they just print faded.
-    - **Coverage counts only non-white pixels** (`ignore_white=True`), so it overestimates. On our two test PDFs, black coverage came out at 7.3% vs. 5.0% and 10.7% vs. 6.7% for the whole page, about 1.5×.
-    - **Colour is drained as one pool.** The combined C+M+Y cost is subtracted from each of C, M, and Y, so a cyan-only job drains yellow too.
+    - **Coverage counted only non-white pixels** (`ignore_white=True`), but the yield formula assumes whole-page coverage. A sparse text page scored about 10× the 5% standard, so tanks drained about 10× too fast. Kiosk readings, 3-4 Dec 2026: about 62 pages dropped black 9.9 points and each colour tank 5.4, where a 6200-page bottle should cost about 1 point. **Fixed:** coverage is now over the whole page.
+    - **Colour was drained as one pool.** The combined C+M+Y cost was subtracted from each of C, M, and Y, so a cyan-only job drained yellow too (and the three tanks always fell by the same amount). **Fixed:** each tank is charged from its own coverage, divided by `INK_YIELD_COLOR_PAGES`.
     - The 20% and 3-sheet thresholds are hardcoded.
     - "Refill" implies resetting to 100%, but tanks are topped up from bottles and are often only partly full.
 - **Decided:**
