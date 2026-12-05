@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Run everything from the **repo root** (`SSP-Plus/`), not from `SSP/`:
 
 ```bash
-make test      # pytest tests/ -v  (~400 tests, no hardware/DB required)
+make test      # pytest tests/ -v  (~1300 tests, no hardware/DB required)
 make test-hotspot   # hotspot firewall/dnsmasq checks in a Linux container (needs Docker)
 make lint      # flake8 SSP/ scripts/  (config in .flake8)
 make run-sim   # launches the GUI with SIM_MODE=true (no GPIO/CUPS/modem needed)

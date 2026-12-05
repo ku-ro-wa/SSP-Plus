@@ -1,77 +1,59 @@
--# Self-Service Printing Kiosk (SSP) System
+# SSP-Plus: Self-Service Printing Kiosk
 
-A robust, touch-optimized Python application designed to power standalone self-service printing kiosks. This system manages the entire printing workflow—from USB file detection and PDF previewing to coin-based payment processing and driverless printing via CUPS.
+A touchscreen kiosk (Raspberry Pi, PyQt5) that sells printing and scanning for cash. Customers bring a
+file by USB stick, Wi-Fi upload or email, pay with coins or bills, and collect the printout and any
+change. The kiosk can also scan and photocopy.
 
-## 📝 Description
+## What it does
 
-The SSP System is a purpose-built solution for automated document printing services. Built with **Python** and **PyQt5**, it provides a user-friendly graphical interface that guides customers through the printing process. The system integrates directly with hardware components for payment (coin hoppers) and utilizes **CUPS (Common Unix Printing System)** to ensure reliable, driverless compatibility with a wide range of printer hardware.
+* **Three ways in for PDFs**: a USB drive, an upload page on the kiosk's own Wi-Fi hotspot, or an email
+  to the kiosk's inbox. Wi-Fi and email files wait under a 6-digit pickup code and a QR code (12 hours by
+  default); the customer types or scans it at the kiosk.
+* **Scanner and photocopier**: scan to print, or scan to a paid Digital Copy (download or email).
+* **Several files per transaction**, each priced by copies and B&W or colour, printed through CUPS.
+* **Cash payment**: coin and bill acceptors, coin hoppers for change. Change that can't be paid out
+  (or a failed print) becomes a **Voucher**, a bearer credit redeemed by code or QR on a later visit.
+  Cash left in at power loss is journaled and owed back to the customer.
+* **Ink and paper tracking**: ink is estimated from each page's coverage; paper is a counter. The
+  operator gets SMS alerts for low supplies, jams and failures.
+* **Kiosk Admin** (touchscreen, behind a PIN) and an **Admin Dashboard** (a separate web app: revenue by
+  source, kiosk state, logs, remote edits, an audit trail of operator actions).
 
-Key capabilities include dynamic cost calculation, real-time ink coverage analysis for resource management, and automated SMS alerts for hardware status monitoring.
+The design decisions are written up in [`docs/adr/`](docs/adr/); the vocabulary (Session, Voucher, Source,
+Carried Credit and so on) is in [`CONTEXT.md`](CONTEXT.md).
 
-## ✨ Key Features
+## Run it on a laptop
 
-* **Touch-First Interface**: A complete GUI built with PyQt5 featuring intuitive screens for file browsing, print settings, and payments.
-* **Plug-and-Play USB Printing**: Automatically detects USB devices and allows users to browse and preview PDF files directly on the kiosk screen.
-* **Driverless Printing (CUPS)**: Leverages the CUPS printing system to handle jobs natively, eliminating the need for vendor-specific drivers and ensuring PDF compatibility.
-* **Intelligent Payment Handling**:
-    * Calculates costs based on page count, copies, and color mode.
-    * Integrates with coin hoppers to accept payment and dispense change via a custom algorithm.
-* **Ink Analysis Engine**: Analyzes PDF content before printing to estimate ink usage and ensure accurate resource tracking.
-* **Admin Dashboard**: A secured backend for owners to view transaction logs, monitor database records, and manage system configuration.
-* **Smart Alerts**: Sends SMS notifications to administrators for critical events like paper jams, low paper, or printer errors.
+```bash
+cp .env.example .env        # then set SIM_MODE=true
+pip install -r requirements.txt
+make run-sim                # GUI with no GPIO, CUPS printer or modem needed
+make test                   # the test suite, no hardware or database needed
+make lint                   # flake8
+make run-admin-dashboard    # the Admin Dashboard, on its own port
+make screenshots            # renders every screen to screenshots/
+```
 
-## 🛠️ Technical Stack
+Run everything from the repo root: `.env` is read from the working directory.
 
-* **Language**: Python 3
-* **GUI Framework**: PyQt5
-* **Printing Backend**: CUPS (Common Unix Printing System) via `subprocess`
-* **PDF Processing**: PyMuPDF (`fitz`)
-* **Database**: SQLite
-* **Configuration**: Environment-based (`.env`)
+## Where things are
 
-## ⚙️ System Requirements
+| Path | What |
+|---|---|
+| `SSP/main_app.py` | Entry point; owns the screen stack |
+| `SSP/screens/<name>/` | One folder per screen: `controller.py`, `model.py`, `view.py` |
+| `SSP/managers/` | Hardware and background services, sessions, vouchers, accounting |
+| `SSP/webapp/` | The Wi-Fi upload portal |
+| `SSP/admin_dashboard/` | The Admin Dashboard |
+| `SSP/database/` | SQLite schema and access |
+| `tests/` | pytest suite |
+| `deploy/`, `scripts/` | systemd units, install and check scripts |
 
-### Hardware
-* Computer/Raspberry Pi (Linux recommended)
-* Touchscreen Display
-* Printer (CUPS-compatible)
-* Coin Acceptor & Hopper (Serial/Pulse integration)
+## Docs
 
-### Software
-* **OS**: Linux (Ubuntu/Debian/Raspbian recommended for full CUPS support)
-* **Python**: 3.x
-* **Dependencies**: CUPS (Daemon must be running)
-
-## 🚀 Installation & Setup
-
-1.  **Clone the Repository**
-    ```bash
-    git clone [https://github.com/yourusername/SSP.git](https://github.com/yourusername/SSP.git)
-    cd SSP
-    ```
-
-2.  **Install System Dependencies (Linux)**
-    Ensure CUPS and Python development headers are installed:
-    ```bash
-    sudo apt-get update
-    sudo apt-get install cups libcups2-dev python3-dev
-    ```
-
-3.  **Install Python Dependencies**
-    ```bash
-    pip install PyQt5 PyMuPDF python-dotenv
-    ```
-
-4.  **Configure the Environment**
-    Create a `.env` file in the root directory (or rename `env.example` if provided) and configure your hardware settings:
-    ```env
-    PRINTER_NAME=Your_Printer_Name_In_CUPS
-    BLACK_AND_WHITE_PRICE=5.00
-    COLOR_PRICE=10.00
-    # Add other configuration keys as needed
-    ```
-
-5.  **Run the Application**
-    ```bash
-    python main_app.py
-    ```
+* [`CLAUDE.md`](CLAUDE.md): architecture and conventions (the most complete description of the code)
+* [`docs/SETUP.md`](docs/SETUP.md): development and kiosk setup, hotspot, QR reader
+* [`docs/KIOSK_PI_SETUP.md`](docs/KIOSK_PI_SETUP.md): building a kiosk Pi from a fresh OS
+* [`docs/CHEATSHEET.md`](docs/CHEATSHEET.md): day-to-day commands
+* [`docs/kiosk-checks/`](docs/kiosk-checks/): checklists run on the real kiosk
+* [`docs/remaining-work.md`](docs/remaining-work.md): triage list
