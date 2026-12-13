@@ -26,6 +26,7 @@ from managers.print_items import summary_columns, total_sheets
 from managers.print_refund import record_digital_refund, record_print_success
 from managers.payment_journal import PaymentJournal, delete_entry
 from config import get_config
+from managers.change_hoppers import hoppers_fitted, hoppers_in_use
 
 
 def _summary_for_items(items):
@@ -310,7 +311,7 @@ class PaymentModel(QObject):
         self.payment_ready = False
         self.gpio_thread = None
         self.dispense_thread = None
-        self.change_dispenser = ChangeDispenser() if get_config().change_hoppers else None
+        self.change_dispenser = ChangeDispenser() if hoppers_fitted() else None
         self.best_payment_suggestion = None  # {'amount', 'change', 'reason'}
         self.payment_ref = None
         self.outcome = ShortfallOutcome()
@@ -386,8 +387,8 @@ class PaymentModel(QObject):
     def _issue_shortfall_voucher(self, result, change_owed):
         shortfall = measure_shortfall(result, change_owed)
         outcome = self.outcome = ShortfallOutcome(shortfall, shortfall_cause(result, shortfall))
-        # Without hoppers a Voucher is the only way change is given, so vouchers_enabled can't switch it off.
-        vouchers_on = self.db_manager.get_setting('vouchers_enabled', 1) or not get_config().change_hoppers
+        # Without hoppers in use a Voucher is the only way change is given, so vouchers_enabled can't switch it off.
+        vouchers_on = self.db_manager.get_setting('vouchers_enabled', 1) or not hoppers_in_use(self.db_manager)
         if shortfall > 0 and vouchers_on:
             try:
                 outcome.voucher = VoucherManager(self.db_manager).issue(
@@ -610,7 +611,7 @@ class PaymentModel(QObject):
             print(f"Error refreshing best payment suggestion: {e}")
 
     def _format_best_payment_status(self) -> str:
-        if not get_config().change_hoppers:
+        if not hoppers_in_use(self.db_manager):
             return "Please pay the exact amount if you can. This kiosk gives all change as a Voucher."
         if not self.best_payment_suggestion:
             return ""
@@ -628,7 +629,7 @@ class PaymentModel(QObject):
 
         # Show processing message
         self.payment_status_updated.emit("Dispensing change and preparing to print..."
-                                         if get_config().change_hoppers else "Preparing to print...")
+                                         if hoppers_in_use(self.db_manager) else "Preparing to print...")
 
         # Add a small delay to show the processing message
         from PyQt5.QtCore import QTimer
@@ -1095,14 +1096,14 @@ class PaymentModel(QObject):
                 self.dispense_thread.wait(1000)
                 self.dispense_thread = None
 
-            hoppers = get_config().change_hoppers
+            hoppers = hoppers_in_use(self.db_manager)
             if hoppers and self.change_dispenser is None:
                 self.change_dispenser = ChangeDispenser()
                 print("SUCCESS: Change dispenser created")
 
             if change_amount > 0 and not hoppers:
-                # No hoppers: every peso of change is a predicted Shortfall, so a Voucher.
-                print(f"No change hoppers: P{change_amount:.2f} change becomes a Voucher")
+                # No hoppers in use: every peso of change is a predicted Shortfall, so a Voucher.
+                print(f"Change hoppers not in use: P{change_amount:.2f} change becomes a Voucher")
                 self._on_dispensing_finished({'success': True, 'coins_1': 0, 'coins_5': 0,
                                               'expected_change': change_amount, 'actual_change': 0})
             elif change_amount > 0:

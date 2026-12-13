@@ -44,6 +44,7 @@ from screens.thank_you import ThankYouController
 from database.models import init_db
 from managers.printer_manager import PrinterManager
 from managers.hopper_manager import stop_all_hopper_motors
+from managers.change_hoppers import hoppers_fitted, switched_off
 from managers.db_threader import DatabaseThreadManager
 from managers.ink_analysis_threader import InkAnalysisThreadManager
 from managers.ink_supply import empty_cartridges, format_alerted, low_ink_alerts, low_ink_message, parse_alerted
@@ -1224,6 +1225,8 @@ def main():
         stop_all_hopper_motors()
         recovery_db = DatabaseManager()
         try:
+            if hoppers_fitted() and switched_off(recovery_db):
+                print("Change hoppers: switched off in Kiosk Admin, all change is given as a Voucher")
             if startup_recovery(recovery_db, sim_mode=get_config().sim_mode):
                 _restart_notice_until = time.monotonic() + RESTART_NOTICE_SECONDS
         finally:

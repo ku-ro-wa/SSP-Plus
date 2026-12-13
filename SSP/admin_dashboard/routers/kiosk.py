@@ -14,8 +14,8 @@ from admin_dashboard.auth import WRITE_ROLE, get_current_user, get_current_user_
 from admin_dashboard.dependencies import get_db
 from admin_dashboard.kiosk_overview import build_overview
 from admin_dashboard.templating import templates
-from config import get_config
 from managers import inventory_edits as edits
+from managers.change_hoppers import hoppers_fitted, set_switched_off
 from managers.error_resolution import resolve_error
 from managers.payment_recovery import check_printer_counts, settle_in_cash
 from managers.log_pages import (
@@ -136,6 +136,10 @@ class InkEdit(BaseModel):
     levels: Dict[str, object]
 
 
+class HoppersSwitch(BaseModel):
+    off: bool
+
+
 class CollectCash(BaseModel):
     expected_total: Optional[float] = None
 
@@ -158,7 +162,7 @@ def refill_paper(request: Request, user: dict = Depends(require_write_role), db=
 
 @router.post("/kiosk/coins")
 def set_coins(body: CoinsEdit, request: Request, user: dict = Depends(require_write_role), db=Depends(get_db)):
-    if not get_config().change_hoppers:
+    if not hoppers_fitted():
         return _no_hoppers()
     given = {1: body.peso_1, 5: body.peso_5}
     if all(v is None for v in given.values()):
@@ -175,10 +179,20 @@ def set_coins(body: CoinsEdit, request: Request, user: dict = Depends(require_wr
 
 @router.post("/kiosk/coins/refill")
 def refill_coins(request: Request, user: dict = Depends(require_write_role), db=Depends(get_db)):
-    if not get_config().change_hoppers:
+    if not hoppers_fitted():
         return _no_hoppers()
     done = edits.refill_coins(db, _who(request, user))
     return {"peso_1": done[1], "peso_5": done[5]}
+
+
+@router.post("/kiosk/hoppers")
+def switch_hoppers(body: HoppersSwitch, request: Request, user: dict = Depends(require_write_role),
+                   db=Depends(get_db)):
+    """Switch fitted hoppers off (all change becomes a Voucher) or back on."""
+    if not hoppers_fitted():
+        return _no_hoppers()
+    set_switched_off(db, body.off, **_who(request, user))
+    return {"switched_off": body.off}
 
 
 @router.post("/kiosk/ink")

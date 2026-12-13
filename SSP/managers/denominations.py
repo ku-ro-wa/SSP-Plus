@@ -21,8 +21,10 @@ def _pesos(values):
     return " ".join(f"{PESO}{v}" for v in values)
 
 
-def accepted_money_text() -> str:
-    """Two lines for the payment screen: what goes in, then what comes back."""
+def accepted_money_text(coin_change: bool = True) -> str:
+    """Two lines for the payment screen: what goes in, then what comes back
+    (`coin_change` False: the hoppers aren't in use, so change is a Voucher)."""
+    change = (f"Change is given in {' and '.join(f'{PESO}{v}' for v in CHANGE_COINS)} coins."
+              if coin_change else "Change is given as a Voucher.")
     return (f"Coins: {_pesos(COINS)}  \u00b7  Bills: {_pesos(BILLS)}  \u00b7  "
-            f"Not accepted: {', '.join(NOT_ACCEPTED)}\n"
-            f"Change is given in {' and '.join(f'{PESO}{v}' for v in CHANGE_COINS)} coins.")
+            f"Not accepted: {', '.join(NOT_ACCEPTED)}\n{change}")

@@ -59,6 +59,15 @@ document.querySelectorAll("[data-owed-cash]").forEach((button) => {
     });
 });
 
+document.querySelectorAll("[data-hoppers-off]").forEach((button) => {
+    button.addEventListener("click", async () => {
+        const off = button.dataset.hoppersOff === "true";
+        if (off && !confirm("Switch the change hoppers off? No coins will be paid out: all change will be given as a Voucher until they are switched back on.")) return;
+        const result = await send("/kiosk/hoppers", {off});
+        result.ok ? done("hoppers") : say("hoppers", false, failure(result));
+    });
+});
+
 const collectButton = document.getElementById("collect-cash-button");
 collectButton.addEventListener("click", async () => {
     const preview = await (await fetch("/kiosk/collect-cash/preview")).json();

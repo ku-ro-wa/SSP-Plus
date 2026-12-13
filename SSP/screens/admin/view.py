@@ -49,6 +49,7 @@ class AdminScreenView(QWidget):
     update_coin_5_clicked = pyqtSignal(str)
     reset_coins_clicked = pyqtSignal()
     empty_coins_clicked = pyqtSignal()  # SIM_MODE only
+    hoppers_toggle_clicked = pyqtSignal()
     collect_cash_clicked = pyqtSignal()
     owed_payments_clicked = pyqtSignal()
     update_cmyk_clicked = pyqtSignal(float, float, float, float)
@@ -182,6 +183,14 @@ class AdminScreenView(QWidget):
             p1_row.addWidget(self.coin_1_label)
             p1_row.addWidget(self._stepper("+", self.coin_1_increased.emit))
             p1_row.addStretch()
+            # Switching the hoppers off makes all change a Voucher (managers/change_hoppers.py)
+            self.hoppers_state_label = self._section_label("")
+            p1_row.addWidget(self.hoppers_state_label)
+            self.hoppers_toggle_button = SecondaryButton("")
+            self.hoppers_toggle_button.setMinimumHeight(44)
+            self.hoppers_toggle_button.clicked.connect(self.hoppers_toggle_clicked.emit)
+            p1_row.addWidget(self.hoppers_toggle_button)
+            self.update_hoppers_state(False)
             layout.addLayout(p1_row)
 
             cash_row.addWidget(self._section_label("₱5 Coins"))
@@ -425,6 +434,23 @@ class AdminScreenView(QWidget):
         if clicked is cash_button:
             return 'cash'
         return None
+
+    def update_hoppers_state(self, switched_off: bool):
+        if not hasattr(self, 'hoppers_toggle_button'):
+            return  # no hoppers fitted: nothing to switch
+        self.hoppers_state_label.setText("Change: Vouchers only (hoppers off)" if switched_off
+                                         else "Change: coins")
+        self.hoppers_toggle_button.setText("Switch hoppers on" if switched_off else "Switch hoppers off")
+
+    def confirm_switch_hoppers_off(self) -> bool:
+        box = MessageDialog(
+            self, "Switch hoppers off",
+            "Switch the change hoppers off?\n\nNo coins will be paid out: all change will be "
+            "given as a Voucher until you switch them back on here.")
+        box.add_button("Cancel", cancel=True)
+        off_button = box.add_button("Switch off", primary=True)
+        box.exec_()
+        return box.clicked_button() is off_button
 
     def confirm_collect_cash(self, items, total) -> bool:
         """The collection confirmation: every denomination with its count, the

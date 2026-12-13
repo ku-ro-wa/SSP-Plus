@@ -55,6 +55,11 @@
         <div class="card">₱1 hopper<div class="big {{ o.coins.peso_1_band }}" id="coins-1">{{ o.coins.peso_1 }}</div></div>
         <div class="card">₱5 hopper<div class="big {{ o.coins.peso_5_band }}" id="coins-5">{{ o.coins.peso_5 }}</div></div>
     </div>
+    <div class="card spaced" id="hoppers-state">
+        {% if o.hoppers_switched_off %}Hoppers switched off: all change is given as a Voucher.{% else %}Change is paid out in coins.{% endif %}
+        {% if can_edit %}<button type="button" class="btn" data-hoppers-off="{{ 'false' if o.hoppers_switched_off else 'true' }}">{{ 'Switch hoppers on' if o.hoppers_switched_off else 'Switch hoppers off' }}</button>{% endif %}
+        <div class="msg muted" data-msg="hoppers"></div>
+    </div>
     {% if can_edit %}
     <div class="card spaced">
         <form class="edit flush" data-edit="coins">

@@ -6,7 +6,7 @@
 
 from datetime import datetime
 
-from config import get_config
+from managers.change_hoppers import hoppers_fitted, switched_off
 from managers.payment_recovery import owed_payments, printed_summary
 from managers.kiosk_status import (
     SETTING_LAST_SEEN, SETTING_PRINTER_AT, SETTING_PRINTER_LEVEL, SETTING_PRINTER_STATUS, SETTING_QR_STATUS,
@@ -88,7 +88,8 @@ def build_overview(db, now=None):
             "count": supplies["paper_count"],
             "band": severity(supplies["paper_count"], PAPER_WARN, PAPER_CRIT),
         },
-        "change_hoppers": get_config().change_hoppers,
+        "change_hoppers": hoppers_fitted(),
+        "hoppers_switched_off": switched_off(db),
         "coins": {
             "peso_1": supplies["coins"]["peso_1"],
             "peso_5": supplies["coins"]["peso_5"],

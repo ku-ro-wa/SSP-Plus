@@ -1,7 +1,9 @@
 """
 CHANGE_HOPPERS=false: a kiosk without change hoppers. No coin is ever paid out, all
 change becomes a Voucher, and the hopper-only controls and settings are hidden.
-The payment tests run the real payment flow from tests/test_payment_change_flow.py.
+Fitted hoppers switched off in Kiosk Admin (managers/change_hoppers.py) give change
+the same way. The payment tests run the real payment flow from
+tests/test_payment_change_flow.py.
 """
 import os
 
@@ -12,6 +14,9 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import managers.hopper_manager as hm  # noqa: E402
 import screens.payment.model as payment_module  # noqa: E402
 from config import get_config  # noqa: E402
+from managers.change_hoppers import hoppers_in_use, set_switched_off  # noqa: E402
+from managers.denominations import accepted_money_text  # noqa: E402
+from managers.inventory_edits import TOUCHSCREEN  # noqa: E402
 from managers.payment_algorithm_manager import PaymentAlgorithmManager  # noqa: E402
 from managers.settings_catalog import DASHBOARD, KIOSK, save_many, settings_for  # noqa: E402
 from managers.voucher_manager import VoucherManager  # noqa: E402
@@ -127,3 +132,55 @@ def test_kiosk_admin_shows_collect_cash_without_coin_counters(no_hoppers, qapp):
     groups = {g.title(): g for g in view.findChildren(QGroupBox)}
     assert 'Coin Inventory' not in groups
     assert [b.text() for b in groups['Cash'].findChildren(QPushButton)] == ['Collect cash']
+
+
+def test_switched_off_hoppers_give_all_change_as_a_voucher(kiosk, db, sms, monkeypatch):
+    main_app, model = kiosk  # hoppers fitted
+    stock_hoppers(db, ones=50, fives=50)
+    set_switched_off(db, True, **TOUCHSCREEN)
+    monkeypatch.setattr(model.change_dispenser, '_dispense_coin',
+                        lambda d: pytest.fail("switched-off hoppers must not pay out"))
+
+    pay(main_app, model, 17)
+    finish(main_app, model)
+
+    assert [v['initial_value'] for v in voucher_rows(db.db_path)] == [17]
+    assert (logged_row(db)['change_dispensed'], logged_row(db)['voucher_issued']) == (0, 17)
+    assert coin_counts(db) == {1: 50, 5: 50}
+    assert sms == []
+
+
+def test_switching_off_is_recorded_and_switching_on_restores_coins(db):
+    assert hoppers_in_use(db)
+    set_switched_off(db, True, **TOUCHSCREEN)
+    assert not hoppers_in_use(db)
+    set_switched_off(db, False, **TOUCHSCREEN)
+    assert hoppers_in_use(db)
+    rows, _ = db.get_admin_action_page(10)
+    assert [(r['action'], r['old_value'], r['new_value'], r['location']) for r in reversed(rows)] == [
+        ('setting:change_hoppers_off', '0', '1', 'touchscreen'),
+        ('setting:change_hoppers_off', '1', '0', 'touchscreen'),
+    ]
+
+
+def test_the_switch_cannot_turn_on_hoppers_that_are_not_fitted(no_hoppers, db):
+    set_switched_off(db, False, **TOUCHSCREEN)
+    assert not hoppers_in_use(db)
+
+
+def test_kiosk_admin_offers_the_switch_only_with_hoppers_fitted(qapp, monkeypatch):
+    from screens.admin.view import AdminScreenView
+    monkeypatch.delenv('CHANGE_HOPPERS', raising=False)
+    view = AdminScreenView()
+    assert view.hoppers_toggle_button.text() == "Switch hoppers off"
+    view.update_hoppers_state(True)
+    assert view.hoppers_toggle_button.text() == "Switch hoppers on"
+    assert "Vouchers only" in view.hoppers_state_label.text()
+
+    monkeypatch.setenv('CHANGE_HOPPERS', 'false')
+    assert not hasattr(AdminScreenView(), 'hoppers_toggle_button')
+
+
+def test_payment_screen_says_how_change_is_given():
+    assert accepted_money_text().endswith("Change is given in \u20b11 and \u20b15 coins.")
+    assert accepted_money_text(coin_change=False).endswith("Change is given as a Voucher.")
