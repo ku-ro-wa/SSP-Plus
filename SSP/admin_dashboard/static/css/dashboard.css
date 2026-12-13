@@ -71,6 +71,47 @@ td.numeric, th.numeric { text-align: right; }
 .page-settings button { font-size: 15px; padding: 10px 22px; border: 0; border-radius: 8px; background: #000; color: #fff; cursor: pointer; margin-top: 14px; }
 .page-settings #msg { margin-top: 12px; }
 
+/* Operator guide (guide.html, docs/guides/operator.md rendered server-side) */
+.page-guide main { max-width: 780px; }
+.page-guide .guide { background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,.1); padding: 24px 28px; }
+/* The page header above already says "Operator guide", so the file's own title is not
+   shown twice on screen. It stays in the file for the touchscreen and the printed copy. */
+.page-guide .guide > h1 { display: none; }
+.page-guide .guide h2 { font-size: 20px; margin: 26px 0 10px; padding-top: 14px; border-top: 1px solid #eee; }
+.page-guide .guide h3 { font-size: 16px; margin: 18px 0 6px; }
+.page-guide .guide p, .page-guide .guide li { font-size: 14px; line-height: 1.5; }
+.page-guide .guide p { margin-bottom: 10px; }
+.page-guide .guide ol, .page-guide .guide ul { margin: 0 0 10px 22px; }
+.page-guide .guide li { margin-bottom: 4px; }
+.page-guide .guide table { box-shadow: none; border: 1px solid #ddd; margin-bottom: 14px; }
+.page-guide .guide th, .page-guide .guide td { border: 1px solid #ddd; font-size: 13px; }
+.page-guide .guide th { background: #f0f0f0; }
+.page-guide .guide code { font-family: Consolas, monospace; font-size: 13px; background: #f4f4f4; padding: 1px 4px; border-radius: 4px; }
+/* Not seen on screen: the print stylesheet's page break after Quick tasks. */
+.page-guide .print-break { display: none; }
+
+/* Printing the guide is how the physical copy in the cabinet is made: no nav, no
+   shadows, and a page break after Quick tasks so the tasks stay on one sheet. */
+@media print {
+    @page { margin: 10mm; }
+    .page-guide { background: #fff; }
+    .page-guide header { background: #fff; color: #000; padding: 0 0 8px; }
+    .page-guide header h1 { font-size: 16pt; margin-bottom: 6px; }
+    .page-guide header nav { display: none; }
+    .page-guide main { max-width: none; margin: 0; padding: 0; }
+    .page-guide .guide { box-shadow: none; border-radius: 0; padding: 0; }
+    .page-guide .guide h2 { font-size: 13pt; margin: 7pt 0 3pt; padding-top: 5pt; break-after: avoid; }
+    .page-guide .guide h3 { font-size: 10.5pt; break-after: avoid; margin: 5pt 0 1pt; }
+    .page-guide .guide p, .page-guide .guide li, .page-guide .guide td, .page-guide .guide th { font-size: 8.8pt; line-height: 1.25; }
+    .page-guide .guide p { margin-bottom: 4pt; }
+    .page-guide .guide ol, .page-guide .guide ul { margin: 0 0 4pt 15pt; }
+    .page-guide .guide li { margin-bottom: 0; }
+    .page-guide .guide table, .page-guide .guide li { break-inside: avoid; }
+    .page-guide .guide th, .page-guide .guide td { padding: 1.5pt 4pt; }
+    .page-guide .guide code { background: none; padding: 0; }
+    .page-guide .print-break { display: block; height: 0; break-after: page; page-break-after: always; }
+}
+
 /* Sign in (login.html, which doesn't extend base.html) */
 .page-login header { padding: 20px 32px; }
 .page-login main { max-width: 380px; margin: 48px auto; padding: 0 24px; }

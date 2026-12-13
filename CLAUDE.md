@@ -256,6 +256,17 @@ The Dashboard's `/logs` and the touchscreen data viewer (`screens/data_viewer/`)
 
 `error_log.resolved` is set only by an operator, never automatically after a later success (ADR 0005). `managers/error_resolution.py` `resolve_error()` marks one row (`DatabaseManager.mark_error_resolved`) and writes an `error_resolved` `admin_actions` row (`#id Type: message` → `resolved`); marking an already-resolved row changes and writes nothing. Callers: `POST /errors/{id}/resolve` (`admin` only; buttons on `/kiosk` and `/logs`), the data viewer's "Mark selected resolved", and the thank-you screen's PIN override, which resolves the row its own `show_printing_error` logged (`ThankYouModel.error_id`; jam / no-paper screens that log nothing resolve nothing). `/kiosk`'s "Unresolved errors" and Kiosk Admin's "Errors:" both read `DatabaseManager.count_unresolved_errors()`. `tests/test_mark_resolved.py`.
 
+### Operator guide
+
+`docs/guides/operator.md` is the one operator guide, written for shop staff (`docs/CHEATSHEET.md`
+is the developer version). Three places read that one file: the Admin Dashboard's `/guide`
+renders it server-side with the `markdown` package at request time (so an edit needs no restart)
+for both roles, Kiosk Admin's **Guide** button shows it in an `OverlayDialog` over the admin
+screen (`ui/guide_dialog.py`, a `QTextBrowser` with drag scrolling), and printing `/guide` from
+a browser is the copy kept in the cabinet — a `<!-- print-break -->` marker in the file keeps
+Quick tasks on the first printed page. `tests/test_operator_guide.py` fails if the guide names a
+Kiosk Admin label, or a dashboard page, that no longer exists.
+
 ### Configuration
 
 All runtime config comes from `.env` via `config.py`'s `get_config()` (global `Config` singleton). `Config._load_env_file()` uses `os.environ.setdefault`, so a shell-exported var always overrides `.env` (this is how `make run-sim` forces `SIM_MODE=true` without editing `.env`). Accessing an unset key raises `KeyError` (see `Config.get`) — there are no silent defaults except `sim_mode`, which returns `False` if unset.

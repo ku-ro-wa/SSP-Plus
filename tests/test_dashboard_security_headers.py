@@ -17,7 +17,7 @@ from database.models import init_db
 
 DASHBOARD = Path(__file__).resolve().parent.parent / "SSP" / "admin_dashboard"
 TEMPLATES = sorted((DASHBOARD / "templates").glob("*.html"))
-PAGES = ["/kiosk", "/accounting", "/logs", "/settings"]
+PAGES = ["/kiosk", "/accounting", "/logs", "/settings", "/guide"]
 
 
 @pytest.fixture
