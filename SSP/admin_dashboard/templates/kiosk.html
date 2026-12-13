@@ -48,6 +48,7 @@
     </div>
 </section>
 
+{% if o.change_hoppers %}
 <section id="coins">
     <h2>Coins</h2>
     <div class="grid">
@@ -66,6 +67,7 @@
     </div>
     {% endif %}
 </section>
+{% endif %}
 
 <section id="ink">
     <h2>Ink</h2>
@@ -102,8 +104,9 @@
 <section id="collect-cash">
     <h2>Collect cash</h2>
     <div class="card">
-        <div class="muted">Records what is in the machine now as a collection, then sets every count to 0. With the coins at 0 the kiosk gives no change until you enter the hopper counts after refilling.</div>
-        <div class="spaced-lg"><button type="button" class="btn" id="collect-cash-button">Collect cash…</button></div>
+        {% set hopper_note = "Coin counts are what is in the machine now, including the hoppers' stock. With the coins at 0 the kiosk gives no change until you enter the hopper counts after refilling." if o.change_hoppers else "" %}
+        <div class="muted">Records what is in the machine now as a collection, then sets every count to 0. {{ hopper_note }}</div>
+        <div class="spaced-lg"><button type="button" class="btn" id="collect-cash-button" data-hopper-note="{{ hopper_note }}">Collect cash…</button></div>
         <div class="msg muted" data-msg="collect"></div>
     </div>
 </section>

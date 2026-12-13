@@ -14,6 +14,7 @@ from admin_dashboard.auth import WRITE_ROLE, get_current_user, get_current_user_
 from admin_dashboard.dependencies import get_db
 from admin_dashboard.kiosk_overview import build_overview
 from admin_dashboard.templating import templates
+from config import get_config
 from managers import inventory_edits as edits
 from managers.error_resolution import resolve_error
 from managers.payment_recovery import check_printer_counts, settle_in_cash
@@ -118,6 +119,10 @@ def _refused(error):
     return JSONResponse({"error": str(error)}, status_code=422)
 
 
+def _no_hoppers():
+    return JSONResponse({"error": "This kiosk has no change hoppers (CHANGE_HOPPERS=false)."}, status_code=409)
+
+
 class PaperEdit(BaseModel):
     count: object
 
@@ -153,6 +158,8 @@ def refill_paper(request: Request, user: dict = Depends(require_write_role), db=
 
 @router.post("/kiosk/coins")
 def set_coins(body: CoinsEdit, request: Request, user: dict = Depends(require_write_role), db=Depends(get_db)):
+    if not get_config().change_hoppers:
+        return _no_hoppers()
     given = {1: body.peso_1, 5: body.peso_5}
     if all(v is None for v in given.values()):
         return _refused("Enter a count for at least one hopper.")
@@ -168,6 +175,8 @@ def set_coins(body: CoinsEdit, request: Request, user: dict = Depends(require_wr
 
 @router.post("/kiosk/coins/refill")
 def refill_coins(request: Request, user: dict = Depends(require_write_role), db=Depends(get_db)):
+    if not get_config().change_hoppers:
+        return _no_hoppers()
     done = edits.refill_coins(db, _who(request, user))
     return {"peso_1": done[1], "peso_5": done[5]}
 

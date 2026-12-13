@@ -163,48 +163,54 @@ class AdminScreenView(QWidget):
         return group
 
     def _create_coin_management_group(self):
-        group = QGroupBox("Coin Inventory")
+        # Without change hoppers there are no hopper counts to keep: only Collect cash.
+        hoppers = get_config().change_hoppers
+        group = QGroupBox("Coin Inventory" if hoppers else "Cash")
         group.setStyleSheet(GROUPBOX_QSS)
         layout = QVBoxLayout(group)
         layout.setSpacing(10)
 
-        p1_row = QHBoxLayout()
-        p1_row.setSpacing(10)
-        p1_row.addWidget(self._section_label("₱1 Coins"))
-        p1_row.addWidget(self._stepper("−", self.coin_1_decreased.emit))
         self.coin_1_label = self._count_label()
-        p1_row.addWidget(self.coin_1_label)
-        p1_row.addWidget(self._stepper("+", self.coin_1_increased.emit))
-        p1_row.addStretch()
-        layout.addLayout(p1_row)
-
-        p5_row = QHBoxLayout()
-        p5_row.setSpacing(10)
-        p5_row.addWidget(self._section_label("₱5 Coins"))
-        p5_row.addWidget(self._stepper("−", self.coin_5_decreased.emit))
         self.coin_5_label = self._count_label()
-        p5_row.addWidget(self.coin_5_label)
-        p5_row.addWidget(self._stepper("+", self.coin_5_increased.emit))
-        p5_row.addStretch()
+        cash_row = QHBoxLayout()
+        cash_row.setSpacing(10)
+        if hoppers:
+            p1_row = QHBoxLayout()
+            p1_row.setSpacing(10)
+            p1_row.addWidget(self._section_label("₱1 Coins"))
+            p1_row.addWidget(self._stepper("−", self.coin_1_decreased.emit))
+            p1_row.addWidget(self.coin_1_label)
+            p1_row.addWidget(self._stepper("+", self.coin_1_increased.emit))
+            p1_row.addStretch()
+            layout.addLayout(p1_row)
 
-        reset_coins_btn = PrimaryButton("Refill All")
-        reset_coins_btn.setMinimumHeight(44)
-        reset_coins_btn.clicked.connect(self.reset_coins_clicked.emit)
-        p5_row.addWidget(reset_coins_btn)
+            cash_row.addWidget(self._section_label("₱5 Coins"))
+            cash_row.addWidget(self._stepper("−", self.coin_5_decreased.emit))
+            cash_row.addWidget(self.coin_5_label)
+            cash_row.addWidget(self._stepper("+", self.coin_5_increased.emit))
+            cash_row.addStretch()
+
+            reset_coins_btn = PrimaryButton("Refill All")
+            reset_coins_btn.setMinimumHeight(44)
+            reset_coins_btn.clicked.connect(self.reset_coins_clicked.emit)
+            cash_row.addWidget(reset_coins_btn)
+        else:
+            cash_row.addWidget(self._section_label("Change is given as a Voucher (no change hoppers)"))
+            cash_row.addStretch()
         # Same row as Refill All: the screen has no height to spare (issue #110).
         collect_cash_btn = SecondaryButton("Collect cash")
         collect_cash_btn.setMinimumHeight(44)
         collect_cash_btn.clicked.connect(self.collect_cash_clicked.emit)
-        p5_row.addWidget(collect_cash_btn)
+        cash_row.addWidget(collect_cash_btn)
         # SIM_MODE only: empty hoppers make any change a Shortfall, so a sim
         # payment shows the Voucher screen. Hidden on the kiosk, where a stray
         # tap would turn every customer's change into a Voucher.
-        if self._sim_mode:
+        if self._sim_mode and hoppers:
             empty_coins_btn = SecondaryButton("Empty All (SIM)")
             empty_coins_btn.setMinimumHeight(44)
             empty_coins_btn.clicked.connect(self.empty_coins_clicked.emit)
-            p5_row.addWidget(empty_coins_btn)
-        layout.addLayout(p5_row)
+            cash_row.addWidget(empty_coins_btn)
+        layout.addLayout(cash_row)
         return group
 
     def _cmyk_field(self, label_text):
@@ -430,10 +436,10 @@ class AdminScreenView(QWidget):
         text = (
             "Record these counts and set every count to 0?\n\n"
             + "\n".join(lines)
-            + f"\n\nTotal: ₱{total:,.2f}\n\n"
-            "Coin counts are what is in the machine now, including the hoppers' stock. "
-            "With the coins at 0 the kiosk gives no change until you enter the hopper "
-            "counts after refilling."
+            + f"\n\nTotal: ₱{total:,.2f}"
+            + ("\n\nCoin counts are what is in the machine now, including the hoppers' stock. "
+               "With the coins at 0 the kiosk gives no change until you enter the hopper "
+               "counts after refilling." if get_config().change_hoppers else "")
         )
         box = MessageDialog(self, "Collect cash", text)
         box.add_button("Cancel", cancel=True)

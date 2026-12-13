@@ -1,6 +1,7 @@
 # managers/payment_algorithm_manager.py
 
 from typing import Dict, List, Tuple
+from config import get_config
 from database.db_manager import DatabaseManager
 from managers.denominations import ACCEPTED
 
@@ -42,7 +43,10 @@ class PaymentAlgorithmManager:
         return self._setting_number('max_change_limit', 50.0)
 
     def get_coin_inventory(self) -> Dict[int, int]:
-        """Get current coin inventory from database."""
+        """The coins the hoppers hold, from the database. Zero without hoppers: the
+        ₱1/₱5 counts are then coins in the cash box, which can't be paid out."""
+        if not get_config().change_hoppers:
+            return {1: 0, 5: 0}
         try:
             inventory = self.db_manager.get_cash_inventory()
             coin_inventory = {}
@@ -70,7 +74,10 @@ class PaymentAlgorithmManager:
 
     def is_change_low(self) -> bool:
         """True when max dispensable change is below 'low_change_warning_threshold'
-        (read on every call, so a settings change applies without a restart)."""
+        (read on every call, so a settings change applies without a restart).
+        Never without hoppers: change is always a Voucher there, nothing to warn about."""
+        if not get_config().change_hoppers:
+            return False
         threshold = self.db_manager.get_setting('low_change_warning_threshold', DEFAULT_LOW_CHANGE_THRESHOLD)
         try:
             threshold = float(threshold)

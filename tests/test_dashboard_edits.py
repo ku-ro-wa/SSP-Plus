@@ -140,6 +140,16 @@ class TestCoins:
         assert client.post("/kiosk/coins", json=body).status_code == 422
         assert coins(db) in ({}, {1: 0, 5: 0}) and audit(db) == []
 
+    def test_without_hoppers_the_coins_card_is_gone_and_edits_are_refused(self, client, db, monkeypatch):
+        monkeypatch.setenv("CHANGE_HOPPERS", "false")
+        login(client, db)
+        html = client.get("/kiosk").text
+        assert 'id="coins"' not in html and 'data-edit="coins"' not in html
+        assert "collect-cash-button" in html and "hoppers' stock" not in html
+        assert client.post("/kiosk/coins", json={"peso_1": 30}).status_code == 409
+        assert client.post("/kiosk/coins/refill").status_code == 409
+        assert coins(db) in ({}, {1: 0, 5: 0}) and audit(db) == []
+
 
 class TestInk:
     LEVELS = {"cyan": 80, "magenta": "60.5", "yellow": 5, "black": 0}

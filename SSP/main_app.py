@@ -1219,6 +1219,8 @@ def main():
         # A payment a power cut or crash interrupted becomes an Interrupted Payment
         # for an operator to settle (ADR 0011). Motors first: a crashed run can
         # leave one running, and nothing would count its coins.
+        if not get_config().change_hoppers:
+            print("Change hoppers: none (CHANGE_HOPPERS=false), all change is given as a Voucher")
         stop_all_hopper_motors()
         recovery_db = DatabaseManager()
         try:

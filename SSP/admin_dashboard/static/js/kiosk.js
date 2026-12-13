@@ -59,13 +59,14 @@ document.querySelectorAll("[data-owed-cash]").forEach((button) => {
     });
 });
 
-document.getElementById("collect-cash-button").addEventListener("click", async () => {
+const collectButton = document.getElementById("collect-cash-button");
+collectButton.addEventListener("click", async () => {
     const preview = await (await fetch("/kiosk/collect-cash/preview")).json();
     const lines = preview.items.map((i) => `₱${i.denomination} ${i.type === "bill" ? "bills" : "coins"}: ${i.count}`);
     const total = preview.total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    const note = collectButton.dataset.hopperNote;
     const text = "Record these counts and set every count to 0?\n\n" + lines.join("\n") +
-        `\n\nTotal: ₱${total}\n\nCoin counts are what is in the machine now, including the hoppers' stock. ` +
-        "With the coins at 0 the kiosk gives no change until you enter the hopper counts after refilling.";
+        `\n\nTotal: ₱${total}` + (note ? "\n\n" + note : "");
     if (!confirm(text)) return;
     const result = await send("/kiosk/collect-cash", {expected_total: preview.total});
     if (result.ok) { say("collect", true, "Collection #" + result.data.collection_id + " recorded."); setTimeout(() => location.reload(), 1200); }

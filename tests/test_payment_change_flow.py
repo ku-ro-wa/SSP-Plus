@@ -142,7 +142,8 @@ def kiosk(qapp, db, sms, monkeypatch):
     main_app.acceptors = acceptors
     model = PaymentModel(main_app)
     main_app.payment_screen.model = model
-    model.change_dispenser.simulated = True
+    if model.change_dispenser:  # None without change hoppers
+        model.change_dispenser.simulated = True
     yield main_app, model
     model.on_leave()
 
