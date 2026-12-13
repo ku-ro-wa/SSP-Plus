@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (
 
 from config import get_config
 from managers.voucher_manager import MSG_UNGIVEN_CHANGE, typed_code
+from ui.flow import STEPS
 from ui.icons import icon, icon_path, svg_widget
 from ui.qr import qr_pixmap
 from ui.theme import (
@@ -51,15 +52,83 @@ class LogoMark(QFrame):
         layout.addWidget(mark_label)
 
 
-class Header(QFrame):
-    """App brand header: logo mark + wordmark, consistent across every screen.
-    Replaces the graphic banner baked into each screen's legacy background image."""
+# The "Remaining Time" chip (main_app.global_timer_label) floats over the header's right
+# end, about 225px wide (plus its 28px margin). A header with a Help button keeps that clear.
+TIMER_CHIP_RESERVE = 260
+
+
+class StepBar(QWidget):
+    """"1 Choose file > 2 Options > 3 Pay > 4 Print" with `current` highlighted, drawn for
+    the green header. Only shows where the customer is: it takes no taps."""
+
+    def __init__(self, current: int, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.current = current
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.labels = []
+        for number, name in enumerate(STEPS, start=1):
+            if number > 1:
+                separator = QLabel("\u203a")  # ›
+                separator.setStyleSheet(
+                    f"color: {COLORS['bg']}; font-size: {FONT['size_md']}px; font-weight: 600; padding: 0 4px;")
+                layout.addWidget(separator, 0, Qt.AlignVCenter)
+            label = QLabel(f"{number}  {name}")
+            if number == current:
+                label.setStyleSheet(
+                    f"QLabel {{ background-color: {COLORS['bg']}; color: {COLORS['header']}; "
+                    f"font-size: {FONT['size_sm']}px; font-weight: 700; "
+                    f"border-radius: {RADIUS['md']}px; padding: 5px 12px; }}")
+            else:
+                label.setStyleSheet(
+                    f"QLabel {{ color: {COLORS['bg']}; font-size: {FONT['size_sm']}px; "
+                    f"font-weight: 600; padding: 5px 12px; }}")  # same padding: nothing shifts
+            layout.addWidget(label, 0, Qt.AlignVCenter)  # a pill, not the header's full height
+            self.labels.append(label)
+
+    def current_text(self) -> str:
+        return self.labels[self.current - 1].text()
+
+
+class HelpButton(QPushButton):
+    """The header's "Help" button: white outline on the green header."""
 
     def __init__(self, parent=None):
+        super().__init__("Help", parent)
+        self.setObjectName("HelpButton")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setFixedSize(110, 48)
+        self.setStyleSheet(
+            f"QPushButton#HelpButton {{ background-color: transparent; color: {COLORS['bg']}; "
+            f"border: 2px solid {COLORS['bg']}; border-radius: {RADIUS['md']}px; "
+            f"font-size: {FONT['size_md']}px; font-weight: 700; }}"
+            f"QPushButton#HelpButton:pressed {{ background-color: {COLORS['primary_pressed']}; }}"
+        )
+
+
+class Header(QFrame):
+    """App brand header: logo mark + wordmark, consistent across every screen.
+    Replaces the graphic banner baked into each screen's legacy background image.
+
+    `step` (1-4, ui/flow.py) adds the step bar after the wordmark. `help_key` adds a Help
+    button at the right end and emits help_requested(help_key) when it's tapped; main_app
+    connects every header's signal to the help overlay (ui/help_text.py has the text).
+    Both live in the existing 72px row, so no screen gets taller."""
+
+    help_requested = pyqtSignal(str)
+
+    def __init__(self, parent=None, step=None, help_key=None):
         super().__init__(parent)
         self.setObjectName("Header")
         self.setStyleSheet(HEADER_QSS)
         self.setFixedHeight(72)
+        self.step = step
+        self.help_key = help_key
+        self.step_bar = None
+        self.help_button = None
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(28, 0, 28, 0)
@@ -73,7 +142,21 @@ class Header(QFrame):
             f"letter-spacing: 0.5px;"
         )
         layout.addWidget(wordmark_label)
+        if step is not None:
+            layout.addSpacing(40)
+            self.step_bar = StepBar(step)
+            layout.addWidget(self.step_bar)
         layout.addStretch()
+        if help_key is not None:
+            self.help_button = HelpButton()
+            self.help_button.clicked.connect(lambda: self.help_requested.emit(self.help_key))
+            layout.addWidget(self.help_button)
+            layout.addSpacing(TIMER_CHIP_RESERVE)
+
+    def set_step_visible(self, visible: bool):
+        """Hide or show the step bar (thank_you hides it while it shows an error)."""
+        if self.step_bar is not None:
+            self.step_bar.setVisible(visible)
 
 
 class CaptionedQr(QWidget):

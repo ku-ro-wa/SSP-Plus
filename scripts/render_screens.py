@@ -39,8 +39,9 @@ SCREENS = {
 }
 
 
-# Not screens: a popup over a screen, rendered on top of the homepage it opens from.
-POPUPS = ("voucher_balance_popup",)
+# Not screens: a popup over a screen, rendered on top of the screen it opens from (the
+# balance popup and "How it works" over the homepage, payment's Help, the longest text, over payment).
+POPUPS = ("voucher_balance_popup", "help_payment_popup", "how_it_works_popup")
 
 # A second state of a screen, rendered to its own PNG: the screen's usual name renders
 # its tallest state for the size check, but a customer mostly sees this one.
@@ -211,9 +212,42 @@ def sample_page_image():
     return path
 
 
+def build_help_preview(name):
+    """The Help overlay (ui/help_overlay.py) open over the screen it belongs to, so a help
+    text too long for the panel is caught."""
+    from PyQt5.QtCore import QSize
+    from PyQt5.QtWidgets import QVBoxLayout, QWidget
+
+    key, screen_name = ("payment", "payment") if name == "help_payment_popup" else ("how_it_works", "homepage")
+
+    class Host(QWidget):
+        def __init__(self):
+            super().__init__()
+            layout = QVBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            self.background = build_screen(screen_name)
+            layout.addWidget(self.background)
+            from ui.help_overlay import HelpPopup
+            self.help = HelpPopup(self)
+            self.help.open(key)
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            if self.help.is_open:  # opened before the host had its size
+                self.help.overlay().setGeometry(self.rect())
+
+        def minimumSizeHint(self):
+            card = self.help.overlay().card.sizeHint()
+            return QSize(card.width(), max(self.background.minimumSizeHint().height(), card.height() + 80))
+
+    return Host()
+
+
 def build_popup_preview(name):
     """The balance popup open over the homepage, showing a found Voucher: its tallest state
     (keypad, result and the saved note), so a popup too tall for the panel is caught."""
+    if name in ("help_payment_popup", "how_it_works_popup"):
+        return build_help_preview(name)
     import importlib
     from datetime import datetime
     from unittest.mock import MagicMock

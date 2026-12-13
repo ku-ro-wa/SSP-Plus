@@ -5,6 +5,7 @@ from PyQt5.QtCore import QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QPixmap
 
 from ui.theme import COLORS, FONT
+from ui.flow import CHOOSE_FILE
 from ui.widgets import BackButton, Card, Header, PrimaryButton, SecondaryButton, StatusBanner, nav_row
 
 
@@ -33,7 +34,7 @@ class ScannerScreenView(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        outer_layout.addWidget(Header())
+        outer_layout.addWidget(Header(step=CHOOSE_FILE, help_key='scanner'))
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {COLORS['bg']};")

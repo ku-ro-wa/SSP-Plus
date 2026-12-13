@@ -18,6 +18,7 @@ class HomepageScreenView(QWidget):
 
     method_card_clicked = pyqtSignal(str)  # method_key
     voucher_balance_clicked = pyqtSignal()
+    how_it_works_clicked = pyqtSignal()
     admin_button_clicked = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -29,7 +30,7 @@ class HomepageScreenView(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        outer_layout.addWidget(Header())
+        outer_layout.addWidget(Header(help_key='homepage'))
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {COLORS['bg']};")
@@ -109,8 +110,14 @@ class HomepageScreenView(QWidget):
         self.voucher_balance_button = SecondaryButton("Check voucher balance")
         self.voucher_balance_button.setMinimumHeight(44)
         self.voucher_balance_button.clicked.connect(self.voucher_balance_clicked.emit)
+        # Beside it: the whole flow in a few lines, only when the customer asks (never automatic)
+        self.how_it_works_button = SecondaryButton("How it works")
+        self.how_it_works_button.setMinimumHeight(44)
+        self.how_it_works_button.clicked.connect(self.how_it_works_clicked.emit)
         voucher_row = QHBoxLayout()
+        voucher_row.setSpacing(12)
         voucher_row.addStretch()
+        voucher_row.addWidget(self.how_it_works_button)
         voucher_row.addWidget(self.voucher_balance_button)
         voucher_row.addStretch()
         fg_layout.addSpacing(12)

@@ -8,6 +8,7 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from config import get_config
 from managers.denominations import BILLS, COINS, accepted_money_text
 from ui.theme import COLORS, FONT
+from ui.flow import PAY
 from ui.widgets import (
     Header, BackButton, CodeKeypad, PrimaryButton, SecondaryButton, StatusBanner, VoucherCodeInput,
     NAV_EDGE_INSET, nav_button,
@@ -44,7 +45,7 @@ class PaymentScreenView(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        main_layout.addWidget(Header())
+        main_layout.addWidget(Header(step=PAY, help_key='payment'))
 
         body = QWidget()
         body.setStyleSheet(f"background-color: {COLORS['bg']};")

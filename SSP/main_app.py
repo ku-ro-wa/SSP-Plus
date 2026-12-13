@@ -73,7 +73,10 @@ from ui.scaling import apply_ui_scale, pin_render_environment
 from managers.timeout_manager import TimeoutManager
 from ui.activity_filter import ActivityFilter
 from ui.tap_guard import ScreenChangeTapGuard
+from ui.help_overlay import HelpPopup
+from ui.help_text import HOW_IT_WORKS
 from ui.timeout_warning import TimeoutWarning
+from ui.widgets import Header
 from ui.theme import apply_theme, render_summary, COLORS
 
 
@@ -272,6 +275,11 @@ class PrintingSystemApp(QMainWindow):
         # (screens/voucher_balance); the Vouchers it checks are remembered for the session.
         self.voucher_balance = VoucherBalanceController(self, parent_widget=self)
 
+        # The Help button in a customer screen's header and the homepage's "How it works"
+        # open one overlay (ui/help_overlay.py); its text is the table in ui/help_text.py.
+        self.help = HelpPopup(self, lambda: self.admin_screen.db_manager)
+        self._connect_help_buttons()
+
         # Manually disable payment acceptors at startup
         print("🔄 Disabling payment acceptors at startup...")
         pi = None
@@ -463,6 +471,23 @@ class PrintingSystemApp(QMainWindow):
         """The "Check voucher balance" popup, over the current screen."""
         self.voucher_balance.open()
 
+    def _connect_help_buttons(self):
+        """Every header with a Help button opens the overlay for its screen."""
+        for header in self.findChildren(Header):
+            if header.help_key is not None:
+                header.help_requested.connect(self.open_help)
+
+    def open_help(self, key):
+        """The Help overlay for `key` (a ui/help_text.py key: a screen name), over the current screen."""
+        self.help.open(key)
+        if key == 'payment':
+            # Its timeout keeps running behind Help: keep the countdown chip above the dimmed layer
+            self.global_timer_label.raise_()
+
+    def open_how_it_works(self):
+        """The homepage's "How it works": the whole flow in a few lines."""
+        self.open_help(HOW_IT_WORKS)
+
     def _on_qr_read(self, text):
         """One read from the reader (or the SIM injector): de-duplicate, classify, decide, act."""
         self.note_activity()   # someone is at the kiosk, even if the read is rejected
@@ -643,6 +668,10 @@ class PrintingSystemApp(QMainWindow):
         popup = getattr(self, 'voucher_balance', None)
         if popup is not None:
             popup.close()
+        # So does the Help overlay: never left open on a screen it wasn't opened for
+        help_popup = getattr(self, 'help', None)
+        if help_popup is not None:
+            help_popup.close()
 
         # Call on_leave lifecycle method for current screen
         current_widget = self.stacked_widget.currentWidget()
@@ -1026,6 +1055,10 @@ class PrintingSystemApp(QMainWindow):
         except Exception as e:
             print(f"⚠️ Could not read {screen_name}'s timeout policy: {e}")
             policy = None
+        # Help open: the screen can't time out behind it (payment excepted: cash is in play)
+        help_popup = getattr(self, 'help', None)
+        if help_popup is not None:
+            policy = help_popup.hold_timeout(screen_name, policy)
         self.timeouts.enter(screen_name, policy)
 
     def note_activity(self):

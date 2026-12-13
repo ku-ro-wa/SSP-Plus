@@ -9,6 +9,7 @@ from config import get_config
 from managers.denominations import PESO
 from ui.theme import COLORS, RADIUS, FONT
 from ui.touch_scroll import SCROLLBAR_QSS, DragScrollArea
+from ui.flow import OPTIONS
 from ui.widgets import Header, BackButton, PrimaryButton, SecondaryButton, StatusBanner, nav_row
 
 # Big enough to hit reliably on the touchscreen panel
@@ -181,7 +182,7 @@ class PrintOptionsScreenView(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        main_layout.addWidget(Header())
+        main_layout.addWidget(Header(step=OPTIONS, help_key='printing_options'))
 
         body = QWidget()
         body.setStyleSheet(f"background-color: {COLORS['bg']};")
