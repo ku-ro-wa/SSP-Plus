@@ -73,10 +73,24 @@ def format_code(code: str) -> str:
     return f"{code[:4]}-{code[4:]}"
 
 
+# Bought credit never expires (ADR 0014; RA 10962 forbids an expiry on it). Stored as
+# this date so every "expires_at > now" query keeps working with no NULL case.
+NEVER_EXPIRES = datetime(9999, 12, 31)
+
+
+def never_expires(d) -> bool:
+    return d is not None and d.year >= NEVER_EXPIRES.year
+
+
 def format_expiry(d: datetime) -> str:
     """'October 8, 2026'. Not %B: QApplication applies the system locale, and
     the kiosk's copy is English."""
     return f"{MONTHS[d.month - 1]} {d.day}, {d.year}"
+
+
+def validity_text(d: datetime) -> str:
+    """'Valid until October 8, 2026', or 'Never expires' for bought credit."""
+    return "Never expires" if never_expires(d) else f"Valid until {format_expiry(d)}"
 
 
 def _hash_code(voucher_id: str, code: str) -> str:
@@ -136,13 +150,14 @@ class VoucherManager:
 
     # ---- issue ----------------------------------------------------------
 
-    def issue(self, shortfall, payment_ref: Optional[str] = None) -> IssuedVoucher:
+    def issue(self, shortfall, payment_ref: Optional[str] = None, expires: bool = True) -> IssuedVoucher:
         """
         Create a Voucher worth `shortfall` pesos. The row is committed BEFORE
         the code is returned ("persist, then show"): if the write fails this
         raises RuntimeError and no code exists. The caller must then tell the
         customer the Shortfall amount, send them to the attendant, and log it
-        to error_log + raise an operator alert.
+        to error_log + raise an operator alert. `expires` False is bought credit,
+        which never expires (NEVER_EXPIRES).
         """
         value = int(round(shortfall))
         if value <= 0:
@@ -151,7 +166,7 @@ class VoucherManager:
         voucher_id = secrets.token_hex(8)
         code = self._new_unique_code()
         created_at = self._now()
-        expires_at = created_at + timedelta(days=self._expiry_days())
+        expires_at = created_at + timedelta(days=self._expiry_days()) if expires else NEVER_EXPIRES
 
         inserted = self.db_manager.create_voucher(
             voucher_id=voucher_id,

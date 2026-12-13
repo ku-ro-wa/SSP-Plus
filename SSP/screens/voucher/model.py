@@ -9,6 +9,8 @@
 # IssuedVoucher instead of keeping the object, and clear() wipes them, so the
 # raw code lives only as long as the screen is showing it.
 
+from urllib.parse import quote
+
 PESO = "\u20b1"  # ₱ (print_options already renders this glyph)
 MONTHS = ("January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December")
@@ -27,6 +29,7 @@ class VoucherModel:
     DIGITAL_REFUND = "digital_refund"  # a paid-for digital copy that couldn't be made
     INTERRUPTED = "interrupted"  # an operator settling an Interrupted Payment (ADR 0011)
     CANCELLED = "cancelled"  # the customer cancelled printing (ADR 0013)
+    PURCHASED = "purchased"  # print credit the customer bought (ADR 0014)
 
     def __init__(self):
         self.clear()
@@ -42,6 +45,7 @@ class VoucherModel:
         self.total_files = 0
         self.printed_sheets = None   # CANCELLED only: pages out by the printer's count, None unknown
         self.total_sheets = 0
+        self.paid = 0   # PURCHASED only: the cash put in (value - paid is the bonus)
 
     # ---- loading --------------------------------------------------------
 
@@ -55,6 +59,10 @@ class VoucherModel:
         Call after set_voucher()/set_failure()."""
         self.printed_sheets = printed
         self.total_sheets = total
+
+    def set_paid(self, paid):
+        """For PURCHASED; call after set_voucher()/set_failure()."""
+        self.paid = int(paid)
 
     def set_voucher(self, voucher, reason=CHANGE):
         """Show a successfully issued voucher (an IssuedVoucher)."""
@@ -92,12 +100,21 @@ class VoucherModel:
             return "Some of your files didn't print"
         if self.reason == self.CANCELLED:
             return "Printing cancelled"
+        if self.reason == self.PURCHASED:
+            return "Here's your print credit"
         if self.reason in (self.DIGITAL_REFUND, self.INTERRUPTED):
             return "Here's your refund voucher"
         return "Here's your voucher" if self.reason == self.UNSPENT else "Here's your change voucher"
 
     def body(self) -> str:
         amount = f"{PESO}{self.value}"
+        if self.reason == self.PURCHASED:
+            if self.state == self.FAILED:
+                return (f"We couldn't save print credit for the {amount} you put in. "
+                        "Please contact the attendant and mention this amount.")
+            bonus = self.value - self.paid
+            extra = f", including a {PESO}{bonus} bonus" if bonus > 0 else ""
+            return f"You put in {PESO}{self.paid} and get {amount} of print credit{extra}."
         if self.reason == self.REFUND:
             if self.state == self.FAILED:
                 return (f"Your document didn't print and we couldn't issue a refund voucher for "
@@ -157,9 +174,24 @@ class VoucherModel:
             return ""
         return (
             f"Enter this code at payment to use it on any future print. "
-            f"Valid until {self._expiry_text()}. "
-            "This code is shown only once, so take a photo or write it down."
+            f"{self._validity_sentence()} "
+            "This code is shown only once, so take a photo, write it down or email it to yourself."
         )
+
+    def mailto_payload(self) -> str:
+        """A mailto: link a phone camera opens as a new email holding the code, which the
+        customer sends to themselves. The kiosk sends nothing and keeps nothing."""
+        if not self.has_code:
+            return ""
+        body = (f"Your AIO SPARK voucher code is {self.display_code}, worth {PESO}{self.value}. "
+                f"{self._validity_sentence()} Type it at payment to use it.")
+        return f"mailto:?subject={quote('AIO SPARK voucher')}&body={quote(body)}"
+
+    def _validity_sentence(self) -> str:
+        d = self.expires_at
+        if d is not None and d.year >= 9999:  # bought credit: voucher_manager.NEVER_EXPIRES
+            return "It never expires."
+        return f"Valid until {self._expiry_text()}."
 
     def button_text(self) -> str:
         return "I've saved it, continue" if self.has_code else "Continue"

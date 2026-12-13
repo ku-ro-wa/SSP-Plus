@@ -8,7 +8,7 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QDoubleValidator
 
 from config import get_config
-from managers.payment_recovery import printed_summary
+from managers.payment_recovery import cash_refund_allowed, printed_summary
 from managers.supply_levels import (
     COIN_CRIT, COIN_WARN, INK_CRIT, INK_WARN, PAPER_CRIT, PAPER_WARN,
 )
@@ -425,13 +425,16 @@ class AdminScreenView(QWidget):
         )
         box = MessageDialog(self, "Owed payment", text)
         box.add_button("Not now", cancel=True)
-        cash_button = box.add_button("Refunded in cash")
-        voucher_button = box.add_button("Issue voucher", primary=True) if vouchers_enabled else None
+        # Vouchers paid part of it: only a Voucher may give that part back (ADR 0014)
+        cash_ok = cash_refund_allowed(row)
+        cash_button = box.add_button("Refunded in cash") if cash_ok else None
+        voucher_button = (box.add_button("Issue voucher", primary=True)
+                          if vouchers_enabled or not cash_ok else None)
         box.exec_()
         clicked = box.clicked_button()
         if voucher_button is not None and clicked is voucher_button:
             return 'voucher'
-        if clicked is cash_button:
+        if cash_button is not None and clicked is cash_button:
             return 'cash'
         return None
 

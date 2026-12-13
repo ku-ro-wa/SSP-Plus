@@ -39,6 +39,7 @@ from screens.reports import ReportsController
 from screens.settings import SettingsController
 from screens.data_viewer import DataViewerController
 from screens.voucher import VoucherController
+from screens.buy_credit import BuyCreditController
 from screens.voucher_balance import VoucherBalanceController
 from screens.thank_you import ThankYouController
 from database.models import init_db
@@ -128,6 +129,7 @@ class PrintingSystemApp(QMainWindow):
         'voucher': 14,
         'settings': 15,
         'reports': 16,
+        'buy_credit': 17,
     }
 
     def __init__(self):
@@ -243,6 +245,7 @@ class PrintingSystemApp(QMainWindow):
         self.voucher_screen = VoucherController(self)
         self.settings_screen = SettingsController(self)
         self.reports_screen = ReportsController(self)
+        self.buy_credit_screen = BuyCreditController(self)
 
         # Add all screens to stacked widget in order (see SCREEN_MAP)
         self.stacked_widget.addWidget(self.idle_screen)
@@ -268,6 +271,7 @@ class PrintingSystemApp(QMainWindow):
         self.stacked_widget.addWidget(self.voucher_screen)
         self.stacked_widget.addWidget(self.settings_screen)
         self.stacked_widget.addWidget(self.reports_screen)
+        self.stacked_widget.addWidget(self.buy_credit_screen)
 
         # "Check voucher balance" is a popup over whichever screen opened it, not a screen
         # (screens/voucher_balance); the Vouchers it checks are remembered for the session.

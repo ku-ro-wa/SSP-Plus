@@ -474,12 +474,28 @@ def settle_with_voucher(db, payment_id, who, voucher_manager=None, now_fn=dateti
     return voucher
 
 
+def cash_refund_allowed(row):
+    """Cash pays back at most the cash that stayed in the kiosk (put in less change
+    given). Owing more means Vouchers paid part of it, which may include bought
+    credit's bonus (ADR 0014): that part goes back as a Voucher, never as cash."""
+    kept = float(row['cash_received'] or 0) - float(row['change_dispensed'] or 0)
+    return int(row['amount_owed']) <= kept
+
+
+class CashRefundRefused(ValueError):
+    """settle_in_cash() for a payment that must be settled with a Voucher."""
+
+
 def settle_in_cash(db, payment_id, who, now_fn=datetime.now):
     """The attendant paid it back by hand. Returns True if it was owed and is
-    now settled; False if it was already settled (nothing written)."""
+    now settled; False if it was already settled (nothing written). Raises
+    CashRefundRefused when more is owed than the cash put in (cash_refund_allowed)."""
     row = _owed_row(db, payment_id)
     if row is None:
         return False
+    if not cash_refund_allowed(row):
+        raise CashRefundRefused(
+            "Vouchers paid part of this payment, so it can only be settled with a voucher, at the kiosk.")
     try:
         cursor = db.conn.cursor()
         cursor.execute(

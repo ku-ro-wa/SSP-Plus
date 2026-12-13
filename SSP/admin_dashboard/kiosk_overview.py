@@ -7,7 +7,7 @@
 from datetime import datetime
 
 from managers.change_hoppers import hoppers_fitted, switched_off
-from managers.payment_recovery import owed_payments, printed_summary
+from managers.payment_recovery import cash_refund_allowed, owed_payments, printed_summary
 from managers.kiosk_status import (
     SETTING_LAST_SEEN, SETTING_PRINTER_AT, SETTING_PRINTER_LEVEL, SETTING_PRINTER_STATUS, SETTING_QR_STATUS,
 )
@@ -104,7 +104,7 @@ def build_overview(db, now=None):
         "owed": [
             {**{key: r[key] for key in ("id", "payment_ref", "interrupted_at", "stage", "cash_received",
                                         "voucher_applied", "change_dispensed", "amount_owed")},
-             "printed": printed_summary(r)}
+             "printed": printed_summary(r), "cash_allowed": cash_refund_allowed(r)}
             for r in owed_payments(db)
         ],
     }

@@ -53,8 +53,18 @@
                 <td class="numeric" id="voucher-applied">₱{{ "%.2f"|format(vouchers.voucher_applied) }}</td>
             </tr>
             <tr>
+                <td class="label">Print credit sold<br>
+                    <span class="note">Cash put in to buy credit (not revenue until spent)</span></td>
+                <td class="numeric" id="credit-sold">₱{{ "%.2f"|format(vouchers.credit_sold) }}</td>
+            </tr>
+            <tr>
+                <td class="label">Print credit bonus given<br>
+                    <span class="note">Included in Voucher value issued</span></td>
+                <td class="numeric" id="credit-bonus">₱{{ "%.2f"|format(vouchers.credit_bonus) }}</td>
+            </tr>
+            <tr>
                 <td class="label">Outstanding Voucher liability<br>
-                    <span class="note">Unexpired Vouchers, as of now</span></td>
+                    <span class="note">Unexpired Vouchers (bought credit never expires), as of now</span></td>
                 <td class="numeric" id="voucher-liability">₱{{ "%.2f"|format(vouchers.liability) }}</td>
             </tr>
             <tr>
