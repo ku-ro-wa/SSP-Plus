@@ -35,9 +35,12 @@ with its code and QR, saved as a salted hash, Applied at payment like any other.
   (put in less change given). Owing more means Vouchers paid part of it, possibly bonus
   credit, so that part goes back only as a Voucher (`cash_refund_allowed`).
 - **Email yourself the code.** Every Voucher screen also shows a `mailto:` QR that opens a new
-  email holding the code; the customer sends it to themselves. The kiosk sends nothing and
-  keeps no plaintext code, as ADR 0003 requires. The Email intake screen's mailto QR has
-  worked on the phones it met.
+  email holding the code; the customer puts their address in "To" and sends it. The QR's
+  recipient is the placeholder `your.email@here`: on an iPhone (camera app) a `mailto:` with
+  no recipient opens a contact card, whatever we tried (no recipient, a space, a comma, an
+  empty `to=`, the `MATMSG:` format). "here" isn't a domain, so an unchanged placeholder
+  can't deliver the code anywhere. Not yet tried on Android. The kiosk sends nothing and
+  keeps no plaintext code, as ADR 0003 requires.
 
 ## Why these tiers
 

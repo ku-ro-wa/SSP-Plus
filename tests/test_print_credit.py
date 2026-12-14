@@ -105,7 +105,9 @@ class TestBuying:
         assert model.body() == "You put in \u20b1120 and get \u20b1138 of print credit, including a \u20b118 bonus."
         assert "It never expires." in model.footnote()
         code = view.code_label.text()
-        assert code in model.mailto_payload() and model.mailto_payload().startswith("mailto:?subject=")
+        # A recipient is needed, or the iPhone camera opens a contact card: a placeholder to replace
+        assert code in model.mailto_payload()
+        assert model.mailto_payload().startswith("mailto:your.email@here?subject=")
         assert not view.email_qr.isHidden()
 
         row = logged_row(db)

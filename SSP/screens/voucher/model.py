@@ -11,7 +11,11 @@
 
 from urllib.parse import quote
 
-PESO = "\u20b1"  # ₱ (print_options already renders this glyph)
+PESO = "\u20b1"
+# The iPhone camera opens a mailto: with no recipient as a contact card, not an email
+# (tried: blank, a space, a comma, an empty to=, MATMSG:). A placeholder the customer
+# replaces in "To" opens Mail; "here" isn't a domain, so an unchanged one can't arrive.
+EMAIL_PLACEHOLDER = "your.email@here"  # ₱ (print_options already renders this glyph)
 MONTHS = ("January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December")
 
@@ -185,7 +189,7 @@ class VoucherModel:
             return ""
         body = (f"Your AIO SPARK voucher code is {self.display_code}, worth {PESO}{self.value}. "
                 f"{self._validity_sentence()} Type it at payment to use it.")
-        return f"mailto:?subject={quote('AIO SPARK voucher')}&body={quote(body)}"
+        return f"mailto:{EMAIL_PLACEHOLDER}?subject={quote('AIO SPARK voucher')}&body={quote(body)}"
 
     def _validity_sentence(self) -> str:
         d = self.expires_at

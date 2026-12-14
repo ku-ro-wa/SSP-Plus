@@ -79,7 +79,7 @@ class VoucherScreenView(QWidget):
         self.email_qr_label = QLabel("")
         self.email_qr_label.setAlignment(Qt.AlignCenter)
         self.email_qr_label.setFixedSize(EMAIL_QR_SIZE, EMAIL_QR_SIZE)
-        email_caption = QLabel("Scan with your phone\nto email it to yourself")
+        email_caption = QLabel("Scan to email it to yourself.\nPut your address in \"To\".")
         email_caption.setAlignment(Qt.AlignCenter)
         email_caption.setStyleSheet(
             f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600;")
