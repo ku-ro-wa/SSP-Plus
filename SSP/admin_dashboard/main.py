@@ -19,7 +19,7 @@ from config import get_config
 from admin_dashboard.auth import SESSION_COOKIE_NAME, LoginRequired
 from admin_dashboard.security_headers import SecurityHeadersMiddleware
 from admin_dashboard.startup_check import secret_key_problem
-from admin_dashboard.routers import accounting, auth, kiosk, settings
+from admin_dashboard.routers import accounting, auth, guide, kiosk, settings
 
 config = get_config()
 
@@ -35,6 +35,7 @@ app.include_router(auth.router)
 app.include_router(accounting.router)
 app.include_router(kiosk.router)
 app.include_router(settings.router)
+app.include_router(guide.router)
 
 
 @app.get("/", include_in_schema=False)

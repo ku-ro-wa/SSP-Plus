@@ -43,6 +43,7 @@ class AdminScreenView(QWidget):
     view_data_logs_clicked = pyqtSignal()
     settings_clicked = pyqtSignal()
     reports_clicked = pyqtSignal()
+    guide_clicked = pyqtSignal()
     update_paper_clicked = pyqtSignal(str)
     reset_paper_clicked = pyqtSignal()
     update_coin_1_clicked = pyqtSignal(str)
@@ -107,6 +108,12 @@ class AdminScreenView(QWidget):
         self.reports_button.setMinimumHeight(44)
         self.reports_button.clicked.connect(self.reports_clicked.emit)
 
+        # The operator guide (docs/guides/operator.md), in this row: the screen has no
+        # height to spare, and this is where an operator already looks for help.
+        self.guide_button = SecondaryButton("Guide")
+        self.guide_button.setMinimumHeight(44)
+        self.guide_button.clicked.connect(self.guide_clicked.emit)
+
         # Only shown while an Interrupted Payment is owed (ADR 0011)
         self.owed_button = PrimaryButton("Owed payments")
         self.owed_button.setMinimumHeight(44)
@@ -114,7 +121,8 @@ class AdminScreenView(QWidget):
         self.owed_button.setVisible(False)
 
         body_layout.addLayout(nav_row(self.back_button, self.owed_button, self.reports_button,
-                                      self.settings_button, self.view_logs_button))
+                                      self.settings_button, self.guide_button,
+                                      self.view_logs_button))
 
     def _section_label(self, text):
         label = QLabel(text)

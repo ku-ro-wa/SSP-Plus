@@ -8,6 +8,7 @@ from managers.inventory_edits import TOUCHSCREEN
 from managers.payment_recovery import check_printer_counts, owed_payments, settle_in_cash, settle_with_voucher
 from managers.printer_status import read_printer_status
 from screens.voucher.model import VoucherModel
+from ui.guide_dialog import GuideDialog
 
 from .model import AdminModel
 from .view import AdminScreenView
@@ -47,6 +48,7 @@ class AdminController(QWidget):
         self.view.view_data_logs_clicked.connect(self._show_data_viewer)
         self.view.settings_clicked.connect(lambda: self.main_app.show_screen('settings'))
         self.view.reports_clicked.connect(lambda: self.main_app.show_screen('reports'))
+        self.view.guide_clicked.connect(self._show_guide)
         self.view.paper_decreased.connect(self.model.decrease_paper_count)
         self.view.paper_increased.connect(self.model.increase_paper_count)
         self.view.reset_paper_clicked.connect(self.model.reset_paper_count)
@@ -74,6 +76,15 @@ class AdminController(QWidget):
         preview = self.model.get_collection_preview()
         if self.view.confirm_collect_cash(preview['items'], preview['total']):
             self.model.collect_cash()
+
+    def _show_guide(self):
+        """The operator guide, in an overlay over this screen (docs/guides/operator.md).
+        Non-blocking, so the kiosk keeps running while it is open; Close dismisses it."""
+        if getattr(self, '_guide_dialog', None) is not None and self._guide_dialog.isVisible():
+            return
+        self._guide_dialog = GuideDialog(self)
+        self._guide_dialog.finished.connect(lambda *_: setattr(self, '_guide_dialog', None))
+        self._guide_dialog.open()
 
     def _toggle_hoppers(self):
         """Switch the hoppers off (after a confirmation) or straight back on."""
