@@ -6,6 +6,7 @@
 # text scrolls by dragging it (ui/touch_scroll.py) since the panel has no wheel.
 
 from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QTextCursor
 from PyQt5.QtWidgets import QPushButton
 
 from managers.operator_guide import MISSING_MESSAGE, guide_text
@@ -15,6 +16,36 @@ from ui.touch_scroll import DragTextBrowser
 
 CARD_WIDTH = 1100
 BROWSER_HEIGHT = 540  # 800 logical px is the panel: title + text + Close must fit
+
+# Blank space around the guide's blocks, in pixels: (above, below) per Markdown heading
+# level, then plain paragraphs and list items. Without it the sections and subsections ran
+# together on the kiosk panel. Qt imports Markdown with its own block formats and ignores
+# the document's default style sheet for them (a margin in setDefaultStyleSheet changes
+# nothing in a setMarkdown document), so the space is applied to the blocks themselves.
+HEADING_SPACING = {1: (10, 10), 2: (28, 8), 3: (18, 6)}
+PARAGRAPH_GAP = 6
+LIST_ITEM_GAP = 4
+
+
+def space_out_blocks(document):
+    """Give every block its own air: a clear gap above each heading, and a few pixels
+    under paragraphs and list items so they don't touch. Table cells keep their own tight
+    padding."""
+    block = document.begin()
+    while block.isValid():
+        if QTextCursor(block).currentTable() is None:  # inside a table cell: leave it alone
+            fmt = block.blockFormat()
+            level = fmt.headingLevel()
+            if level:
+                above, below = HEADING_SPACING.get(level, HEADING_SPACING[3])
+            else:
+                above = 0
+                below = LIST_ITEM_GAP if block.textList() is not None else PARAGRAPH_GAP
+            if above > fmt.topMargin() or below > fmt.bottomMargin():
+                fmt.setTopMargin(max(above, fmt.topMargin()))
+                fmt.setBottomMargin(max(below, fmt.bottomMargin()))
+                QTextCursor(block).setBlockFormat(fmt)
+        block = block.next()
 
 
 class GuideDialog(OverlayDialog):
@@ -41,13 +72,6 @@ QTextBrowser {{
         font = self.browser.font()
         font.setPixelSize(FONT["size_sm"])
         self.browser.document().setDefaultFont(font)
-        self.browser.document().setDefaultStyleSheet(
-            f"h1 {{ font-size: {FONT['size_xl']}px; }}"
-            f"h2 {{ font-size: {FONT['size_lg']}px; margin-top: 12px; }}"
-            f"h3 {{ font-size: {FONT['size_md']}px; margin-top: 8px; }}"
-            "table { border-collapse: collapse; }"
-            f"th, td {{ border: 1px solid {COLORS['border_strong']}; padding: 4px; }}"
-        )
         self.show_guide(guide_text())
         self.card_layout.addWidget(self.browser)
 
@@ -71,8 +95,10 @@ QPushButton:pressed {{ background-color: {COLORS['primary_pressed']}; }}
         """Render the guide's Markdown; a missing file is one plain line, not a crash."""
         if text == MISSING_MESSAGE:
             self.browser.setPlainText(MISSING_MESSAGE)
-        else:
-            self.browser.setMarkdown(text)
+            return
+        self.browser.setMarkdown(text)
+        space_out_blocks(self.browser.document())
+        self.browser.moveCursor(QTextCursor.Start)
 
     def guide_text(self):
         """The guide as the operator sees it (a test and a support check read this)."""

@@ -242,3 +242,25 @@ def test_a_missing_guide_file_is_one_line_on_the_touchscreen(admin_controller, m
     admin_controller.view.guide_button.click()
     dialog = OverlayDialog.active()
     assert dialog.guide_text() == MISSING_MESSAGE
+
+
+def test_the_overlay_gives_headings_and_list_items_room(admin_controller):
+    """Qt imports Markdown with its own block formats and ignores the document's default
+    style sheet for them, so the spacing is set on the blocks (a style-sheet margin there
+    changes nothing). Sections and list items must not run together on the panel."""
+    from ui.dialogs import OverlayDialog
+
+    admin_controller.view.guide_button.click()
+    dialog = OverlayDialog.active()
+    blocks = {}
+    block = dialog.browser.document().begin()
+    while block.isValid():
+        if block.blockFormat().headingLevel() and block.text() in ("Quick tasks", "Details"):
+            blocks[block.text()] = block
+        elif block.text() == "Fill the paper tray.":
+            blocks["list item"] = block
+        block = block.next()
+
+    assert blocks["Quick tasks"].blockFormat().topMargin() >= 28
+    assert blocks["Details"].blockFormat().topMargin() >= 28
+    assert blocks["list item"].blockFormat().bottomMargin() >= 4
