@@ -41,7 +41,7 @@ SCREENS_DIR = REPO / "SSP" / "screens"
 # The customer screens that have a Help button, by SCREEN_MAP name. Not idle, thank_you,
 # voucher, scan_result, nor anything on the admin side.
 HELP_SCREENS = {"homepage", "usb", "wifi", "email", "scanner", "scan_destination",
-                "file_browser", "printing_options", "payment"}
+                "file_browser", "printing_options", "payment", "buy_credit"}
 # Where the step bar shows, and which step. Scanner: scanning is how its file is chosen;
 # scan_destination is its options choice; scan_result ends a digital copy (no print step).
 STEP_SCREENS = {"usb": 1, "wifi": 1, "email": 1, "scanner": 1, "file_browser": 1,
@@ -387,6 +387,13 @@ class TestHelpAndTheTimeout:
         assert kiosk.warnings, "the 'Still there?' prompt should still appear"
         kiosk.advance(15)
         assert kiosk.expired == ['payment']
+
+    def test_buy_credit_keeps_its_timeout_while_help_is_open(self, kiosk):
+        # Cash is in play here too: an expiry saves the money as credit, so Help can't hold it
+        kiosk.show_screen('buy_credit')
+        kiosk.open_help('buy_credit')
+        kiosk.advance(61)
+        assert kiosk.expired == ['buy_credit']
 
     def test_payment_timeout_action_closing_help_through_show_screen(self, kiosk):
         kiosk.show_screen('payment')

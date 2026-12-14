@@ -30,7 +30,7 @@ class BuyCreditView(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(Header())
+        outer.addWidget(Header(help_key='buy_credit'))
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {COLORS['bg']};")
