@@ -7,7 +7,11 @@ from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.theme import COLORS, FONT
 from ui.qr import wifi_join_payload
+from ui.flow import CHOOSE_FILE
 from ui.widgets import BackButton, CaptionedQr, Header, OtpEntryPanel, ReaderHint, StatusBanner, nav_row
+
+# Said on the screen, in the guide (docs/guides/customer.md) and on the Portal's upload page
+PHONE_WARNING = "Your phone may say this Wi-Fi has no internet or isn't secure. Stay connected anyway."
 
 
 class WifiScreenView(QWidget):
@@ -26,7 +30,7 @@ class WifiScreenView(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        outer_layout.addWidget(Header())
+        outer_layout.addWidget(Header(step=CHOOSE_FILE, help_key='wifi'))
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {COLORS['bg']};")
@@ -64,10 +68,20 @@ class WifiScreenView(QWidget):
             f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600;"
         )
 
+        # The kiosk's hotspot has no internet and no password, so phones say so and some
+        # offer to disconnect. Said before the customer sees the warning on their phone.
+        self.no_internet_note = QLabel(PHONE_WARNING)
+        self.no_internet_note.setWordWrap(True)
+        self.no_internet_note.setMaximumWidth(420)
+        self.no_internet_note.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600;"
+        )
+
         url_column = QVBoxLayout()
         url_column.setSpacing(8)
         url_column.addStretch()
         url_column.addWidget(self.portal_url_label)
+        url_column.addWidget(self.no_internet_note)
         url_column.addWidget(self.vpn_note)
         url_column.addStretch()
 

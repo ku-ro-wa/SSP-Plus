@@ -10,6 +10,7 @@ from ui.icons import icon_path
 from ui.theme import COLORS, RADIUS, FONT
 from ui.touch_scroll import SCROLLBAR_QSS, DragScrollArea  # noqa: F401
 from managers.print_items import MAX_FILES_PER_TRANSACTION
+from ui.flow import CHOOSE_FILE
 from ui.widgets import Header, BackButton, ElidedLabel, PrimaryButton, SecondaryButton, nav_row
 
 try:
@@ -376,7 +377,7 @@ class FileBrowserView(QWidget):
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        main_layout.addWidget(Header())
+        main_layout.addWidget(Header(step=CHOOSE_FILE, help_key='file_browser'))
 
         body = QWidget()
         body.setStyleSheet(f"background-color: {COLORS['bg']};")

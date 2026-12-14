@@ -40,8 +40,9 @@ SCREENS = {
 }
 
 
-# Not screens: a popup over a screen, rendered on top of the homepage it opens from.
-POPUPS = ("voucher_balance_popup",)
+# Not screens: a popup over a screen, rendered on top of the screen it opens from (the
+# balance popup and "How it works" over the homepage, payment's Help, the longest text, over payment).
+POPUPS = ("voucher_balance_popup", "help_payment_popup", "how_it_works_popup")
 
 # A second state of a screen, rendered to its own PNG: the screen's usual name renders
 # its tallest state for the size check, but a customer mostly sees this one.
@@ -227,9 +228,42 @@ def sample_page_image():
     return path
 
 
+def build_help_preview(name):
+    """The Help overlay (ui/help_overlay.py) open over the screen it belongs to, so a help
+    text too long for the panel is caught."""
+    from PyQt5.QtCore import QSize
+    from PyQt5.QtWidgets import QVBoxLayout, QWidget
+
+    key, screen_name = ("payment", "payment") if name == "help_payment_popup" else ("how_it_works", "homepage")
+
+    class Host(QWidget):
+        def __init__(self):
+            super().__init__()
+            layout = QVBoxLayout(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            self.background = build_screen(screen_name)
+            layout.addWidget(self.background)
+            from ui.help_overlay import HelpPopup
+            self.help = HelpPopup(self)
+            self.help.open(key)
+
+        def resizeEvent(self, event):
+            super().resizeEvent(event)
+            if self.help.is_open:  # opened before the host had its size
+                self.help.overlay().setGeometry(self.rect())
+
+        def minimumSizeHint(self):
+            card = self.help.overlay().card.sizeHint()
+            return QSize(card.width(), max(self.background.minimumSizeHint().height(), card.height() + 80))
+
+    return Host()
+
+
 def build_popup_preview(name):
     """The balance popup open over the homepage, showing a found Voucher: its tallest state
     (keypad, result and the saved note), so a popup too tall for the panel is caught."""
+    if name in ("help_payment_popup", "how_it_works_popup"):
+        return build_help_preview(name)
     import importlib
     from datetime import datetime
     from unittest.mock import MagicMock
@@ -306,6 +340,31 @@ def build_screen(name):
     return screen
 
 
+def show_timer_chip(screen):
+    """Draw main_app's "Remaining Time" chip over a screen that has a Help button, where
+    main_app puts it (right-aligned, centred in the 72px header), as it shows on every screen with a
+    timeout. True when it covers the Help button."""
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtWidgets import QLabel
+    from ui.theme import CHIP_HEIGHT, chip_qss
+    from ui.widgets import Header, add_chip_shadow
+    headers = [h for h in screen.findChildren(Header) if h.help_button is not None]
+    if not headers:
+        return False
+    chip = QLabel("Remaining Time: 60s", screen)
+    chip.setAlignment(Qt.AlignCenter)
+    chip.setStyleSheet(chip_qss("QLabel"))
+    chip.setMinimumHeight(CHIP_HEIGHT)
+    add_chip_shadow(chip)
+    chip.adjustSize()
+    chip.move(screen.width() - chip.width() - 28, (71 - chip.height()) // 2)  # as main_app does
+    chip.show()
+    chip.raise_()
+    help_rect = headers[0].help_button.rect()
+    help_rect.moveTopLeft(headers[0].help_button.mapTo(screen, help_rect.topLeft()))
+    return chip.geometry().intersects(help_rect)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("screens", nargs="*", metavar="screen",
@@ -342,9 +401,12 @@ def main():
         # Too wide matters as much as too tall: the window takes the largest minimum size of
         # any screen, so one line that can't wrap pushes every screen past both panel edges.
         needed_width = screen.minimumSizeHint().width()
+        overlap = show_timer_chip(screen)
         screen.grab().save(os.path.join(args.out, f"{name}.png"))
         screen.hide()
         overflow = f"  OVERFLOWS by {needed - height}px" if needed > height else ""
+        if overlap:
+            overflow += "  OVERLAP: the Remaining Time chip covers the Help button"
         if needed_width > width:
             overflow += f"  OVERFLOWS width by {needed_width - width}px"
         print(f"  {name:<18} needs {needed}px of {height}px{overflow}")

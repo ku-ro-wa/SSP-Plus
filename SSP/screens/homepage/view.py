@@ -18,6 +18,7 @@ class HomepageScreenView(QWidget):
 
     method_card_clicked = pyqtSignal(str)  # method_key
     voucher_balance_clicked = pyqtSignal()
+    how_it_works_clicked = pyqtSignal()
     buy_credit_clicked = pyqtSignal()
     admin_button_clicked = pyqtSignal()
 
@@ -30,7 +31,7 @@ class HomepageScreenView(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        outer_layout.addWidget(Header())
+        outer_layout.addWidget(Header(help_key='homepage'))
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {COLORS['bg']};")
@@ -113,11 +114,19 @@ class HomepageScreenView(QWidget):
         self.buy_credit_button = SecondaryButton("Buy print credit")
         self.buy_credit_button.setMinimumHeight(44)
         self.buy_credit_button.clicked.connect(self.buy_credit_clicked.emit)
+        # The whole flow in a few lines, only when the customer asks (never automatic)
+        self.how_it_works_button = SecondaryButton("How it works")
+        self.how_it_works_button.setMinimumHeight(44)
+        self.how_it_works_button.clicked.connect(self.how_it_works_clicked.emit)
+        # One row, three buttons of the same size (the widest one's), so none looks like the main one
+        row_buttons = (self.how_it_works_button, self.buy_credit_button, self.voucher_balance_button)
+        button_width = max(button.sizeHint().width() for button in row_buttons)
         voucher_row = QHBoxLayout()
         voucher_row.setSpacing(16)
         voucher_row.addStretch()
-        voucher_row.addWidget(self.buy_credit_button)
-        voucher_row.addWidget(self.voucher_balance_button)
+        for button in row_buttons:
+            button.setFixedWidth(button_width)
+            voucher_row.addWidget(button)
         voucher_row.addStretch()
         fg_layout.addSpacing(12)
         fg_layout.addLayout(voucher_row)

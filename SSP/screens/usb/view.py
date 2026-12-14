@@ -7,6 +7,7 @@ from PyQt5.QtCore import Qt, pyqtSignal, QTimer
 
 from ui import dialogs
 from ui.theme import COLORS, FONT
+from ui.flow import CHOOSE_FILE
 from ui.widgets import Header, BackButton, StatusBanner, nav_row
 
 STATUS_VARIANT_BY_KEY = {
@@ -34,7 +35,7 @@ class USBScreenView(QWidget):
         main_layout.setSpacing(0)
         self.setStyleSheet(f"background-color: {COLORS['bg']};")
 
-        main_layout.addWidget(Header())
+        main_layout.addWidget(Header(step=CHOOSE_FILE, help_key='usb'))
 
         body_widget = QWidget()
         fg_layout = QVBoxLayout(body_widget)

@@ -33,7 +33,27 @@ COLORS = {
 
 SPACING = {"xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "xxl": 40}
 
-RADIUS = {"sm": 6, "md": 10, "lg": 14}
+RADIUS = {"sm": 6, "md": 10, "lg": 14, "chip": 8}
+
+# The white chips floating on the green header: the "Remaining Time" countdown and the Help
+# button. One style, so the two read as a pair; CHIP_HEIGHT also keeps a chip a 44px tap target.
+CHIP_HEIGHT = 44
+
+
+def chip_qss(selector: str) -> str:
+    """White chip, charcoal 18px bold text, no border, for `selector` (e.g. "QLabel")."""
+    return f"""
+        {selector} {{
+            background-color: {COLORS['bg']};
+            color: {COLORS['text']};
+            font-size: {FONT['size_md']}px;
+            font-weight: bold;
+            border: none;
+            border-radius: {RADIUS['chip']}px;
+            padding: 6px 14px;
+        }}
+    """
+
 
 # Inter ships in SSP/assets/fonts, so the kiosk, a laptop and an SSH launch all draw
 # the same glyphs instead of whatever each machine's font fallback picks.

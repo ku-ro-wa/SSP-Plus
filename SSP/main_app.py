@@ -19,9 +19,9 @@ import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from PyQt5 import QtCore
-from PyQt5.QtWidgets import QApplication, QMainWindow, QStackedWidget, QInputDialog, QShortcut, QGraphicsDropShadowEffect
+from PyQt5.QtWidgets import QApplication, QMainWindow, QStackedWidget, QInputDialog, QShortcut
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QKeySequence
+from PyQt5.QtGui import QKeySequence
 from screens.idle import IdleController
 from screens.payment.model import redirect_for_carried_credit
 from screens.usb import USBController
@@ -75,8 +75,11 @@ from ui.scaling import apply_ui_scale, pin_render_environment
 from managers.timeout_manager import TimeoutManager
 from ui.activity_filter import ActivityFilter
 from ui.tap_guard import ScreenChangeTapGuard
+from ui.help_overlay import HelpPopup
+from ui.help_text import HOW_IT_WORKS
 from ui.timeout_warning import TimeoutWarning
-from ui.theme import apply_theme, render_summary, COLORS
+from ui.widgets import Header, add_chip_shadow
+from ui.theme import apply_theme, render_summary, CHIP_HEIGHT, chip_qss
 
 
 # How often past-expiry intake Sessions are swept (issue #108). The pickup window
@@ -150,22 +153,9 @@ class PrintingSystemApp(QMainWindow):
         self.global_timer_label = QLabel("Remaining Time: 60s", self)
         self.global_timer_label.setAlignment(Qt.AlignCenter)
         # White chip with charcoal text and a soft shadow, sized to its text (see _place_timer_label).
-        self.global_timer_label.setStyleSheet(f"""
-            QLabel {{
-                background-color: {COLORS['bg']};
-                color: {COLORS['text']};
-                font-size: 18px;
-                font-weight: bold;
-                border: none;
-                border-radius: 8px;
-                padding: 6px 14px;
-            }}
-        """)
-        shadow = QGraphicsDropShadowEffect(self.global_timer_label)
-        shadow.setBlurRadius(8)
-        shadow.setOffset(0, 2)
-        shadow.setColor(QColor(0, 0, 0, 70))
-        self.global_timer_label.setGraphicsEffect(shadow)
+        self.global_timer_label.setStyleSheet(chip_qss("QLabel"))
+        self.global_timer_label.setMinimumHeight(CHIP_HEIGHT)  # the same height as the Help button beside it
+        add_chip_shadow(self.global_timer_label)
         self._place_timer_label()
         self.global_timer_label.hide()
 
@@ -276,6 +266,11 @@ class PrintingSystemApp(QMainWindow):
         # "Check voucher balance" is a popup over whichever screen opened it, not a screen
         # (screens/voucher_balance); the Vouchers it checks are remembered for the session.
         self.voucher_balance = VoucherBalanceController(self, parent_widget=self)
+
+        # The Help button in a customer screen's header and the homepage's "How it works"
+        # open one overlay (ui/help_overlay.py); its text is the table in ui/help_text.py.
+        self.help = HelpPopup(self, lambda: self.admin_screen.db_manager)
+        self._connect_help_buttons()
 
         # Manually disable payment acceptors at startup
         print("🔄 Disabling payment acceptors at startup...")
@@ -468,6 +463,23 @@ class PrintingSystemApp(QMainWindow):
         """The "Check voucher balance" popup, over the current screen."""
         self.voucher_balance.open()
 
+    def _connect_help_buttons(self):
+        """Every header with a Help button opens the overlay for its screen."""
+        for header in self.findChildren(Header):
+            if header.help_key is not None:
+                header.help_requested.connect(self.open_help)
+
+    def open_help(self, key):
+        """The Help overlay for `key` (a ui/help_text.py key: a screen name), over the current screen."""
+        self.help.open(key)
+        if key == 'payment':
+            # Its timeout keeps running behind Help: keep the countdown chip above the dimmed layer
+            self.global_timer_label.raise_()
+
+    def open_how_it_works(self):
+        """The homepage's "How it works": the whole flow in a few lines."""
+        self.open_help(HOW_IT_WORKS)
+
     def _on_qr_read(self, text):
         """One read from the reader (or the SIM injector): de-duplicate, classify, decide, act."""
         self.note_activity()   # someone is at the kiosk, even if the read is rejected
@@ -648,6 +660,10 @@ class PrintingSystemApp(QMainWindow):
         popup = getattr(self, 'voucher_balance', None)
         if popup is not None:
             popup.close()
+        # So does the Help overlay: never left open on a screen it wasn't opened for
+        help_popup = getattr(self, 'help', None)
+        if help_popup is not None:
+            help_popup.close()
 
         # Call on_leave lifecycle method for current screen
         current_widget = self.stacked_widget.currentWidget()
@@ -1031,6 +1047,10 @@ class PrintingSystemApp(QMainWindow):
         except Exception as e:
             print(f"⚠️ Could not read {screen_name}'s timeout policy: {e}")
             policy = None
+        # Help open: the screen can't time out behind it (payment excepted: cash is in play)
+        help_popup = getattr(self, 'help', None)
+        if help_popup is not None:
+            policy = help_popup.hold_timeout(screen_name, policy)
         self.timeouts.enter(screen_name, policy)
 
     def note_activity(self):
@@ -1069,7 +1089,8 @@ class PrintingSystemApp(QMainWindow):
         """Fit the chip to its text, right-aligned and vertically centred in the 72px header."""
         label = self.global_timer_label
         label.adjustSize()
-        label.move(self.width() - label.width() - 28, (72 - label.height()) // 2)
+        # 71, not 72: the header's 1px bottom border isn't part of the row the Help button is centred in
+        label.move(self.width() - label.width() - 28, (71 - label.height()) // 2)
 
     def cleanup(self):
         """

@@ -5,6 +5,7 @@ from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.theme import COLORS, FONT
 from ui.qr import qr_pixmap
+from ui.flow import CHOOSE_FILE
 from ui.widgets import BackButton, Header, OtpEntryPanel, ReaderHint, StatusBanner, nav_row
 
 
@@ -24,7 +25,7 @@ class EmailScreenView(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        outer_layout.addWidget(Header())
+        outer_layout.addWidget(Header(step=CHOOSE_FILE, help_key='email'))
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {COLORS['bg']};")

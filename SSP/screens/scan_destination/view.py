@@ -6,6 +6,7 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.theme import CARD_QSS, COLORS, FONT
+from ui.flow import OPTIONS
 from ui.widgets import BackButton, Card, Header, PrimaryButton, StatusBanner, nav_row
 
 # Appended after CARD_QSS (same QFrame#Card selector, later rule wins) to
@@ -75,7 +76,7 @@ class ScanDestinationScreenView(QWidget):
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        outer_layout.addWidget(Header())
+        outer_layout.addWidget(Header(step=OPTIONS, help_key='scan_destination'))
 
         content = QWidget()
         content.setStyleSheet(f"background-color: {COLORS['bg']};")

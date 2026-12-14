@@ -2,6 +2,7 @@ from PyQt5.QtWidgets import QWidget, QVBoxLayout, QLabel, QHBoxLayout
 from PyQt5.QtCore import Qt, pyqtSignal
 
 from ui.theme import COLORS, FONT
+from ui.flow import PRINT
 from ui.widgets import DangerButton, Header, SecondaryButton
 
 
@@ -22,7 +23,10 @@ class ThankYouScreenView(QWidget):
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(0)
 
-        self.main_layout.addWidget(Header())
+        # Nothing is printing while an error shows, so the bar is hidden then (see
+        # show_admin_override_button, which every error state calls)
+        self.header = Header(step=PRINT)
+        self.main_layout.addWidget(self.header)
 
         body = QWidget()
         body.setStyleSheet(f"background-color: {COLORS['bg']};")
@@ -81,12 +85,14 @@ class ThankYouScreenView(QWidget):
         self.subtitle_label.setText(subtitle_text)
 
     def show_admin_override_button(self):
-        """Shows the admin override button."""
+        """Shows the admin override button (an error is showing, so the step bar goes)."""
         self.admin_override_button.show()
+        self.header.set_step_visible(False)
 
     def hide_admin_override_button(self):
-        """Hides the admin override button."""
+        """Hides the admin override button; the step bar is back."""
         self.admin_override_button.hide()
+        self.header.set_step_visible(True)
 
     def set_cancel_printing_visible(self, visible):
         self.cancel_printing_button.setVisible(visible)
