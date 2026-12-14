@@ -1,7 +1,8 @@
-"""Drag/touch scrolling for lists on the touchscreen kiosk (file browser, print options)."""
+"""Drag/touch scrolling for long content on the touchscreen kiosk (file browser, print
+options, the operator guide). The panel has no scroll wheel, so a drag scrolls."""
 from PyQt5.QtCore import QPoint, Qt
 from PyQt5.QtGui import QTouchEvent
-from PyQt5.QtWidgets import QScrollArea
+from PyQt5.QtWidgets import QScrollArea, QTextBrowser
 
 from ui.theme import COLORS, RADIUS
 
@@ -21,11 +22,13 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: tran
 """
 
 
-class DragScrollArea(QScrollArea):
-    """Custom scroll area that supports mouse/touch drag scrolling."""
+class DragScrollMixin:
+    """Mouse/touch drag scrolling for a widget with a vertical scroll bar. Put it first
+    in the bases (class X(DragScrollMixin, SomeWidget)); it defers to the widget's own
+    handlers for everything else."""
 
-    def __init__(self, parent=None):
-        super().__init__(parent)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
         self.dragging = False
         self.last_drag_position = QPoint()
         self.setMouseTracking(True)
@@ -85,3 +88,21 @@ class DragScrollArea(QScrollArea):
             elif event.type() == QTouchEvent.TouchEnd:
                 self.dragging = False
         event.accept()
+
+
+class DragScrollArea(DragScrollMixin, QScrollArea):
+    """Custom scroll area that supports mouse/touch drag scrolling."""
+
+
+class DragTextBrowser(DragScrollMixin, QTextBrowser):
+    """Read-only text that is scrolled by dragging it: the operator guide is longer than
+    the card it opens in. Text selection is off, so a drag scrolls instead of selecting."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setTextInteractionFlags(Qt.NoTextInteraction)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setStyleSheet(SCROLLBAR_QSS)

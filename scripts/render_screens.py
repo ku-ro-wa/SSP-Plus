@@ -30,6 +30,7 @@ SCREENS = {
     "file_browser": "FileBrowserController",
     "print_options": "PrintOptionsController",
     "payment": "PaymentController",
+    "buy_credit": "BuyCreditController",
     "voucher": "VoucherController",
     "thank_you": "ThankYouController",
     "admin": "AdminController",
@@ -48,6 +49,7 @@ POPUPS = ("voucher_balance_popup", "help_payment_popup", "how_it_works_popup")
 VARIANTS = {
     "thank_you_printing": "thank_you",
     "payment_cash": "payment",
+    "voucher_credit": "voucher",
 }
 
 
@@ -146,6 +148,10 @@ def fill_live_content(name, screen):
         view.update_payment_status("\u20b120 bill received")
         view.update_amount_received(20)
         view.update_change_display(0, "Remaining: \u20b125.00")
+    if name == "buy_credit":
+        # A ₱100 bill and a ₱20 coin in: the bonus line and the next tier's hint
+        screen._show_amount(120)
+        screen.view.show_status("\u20b120 coin received")
     if name == "settings":
         screen.on_enter()
         screen.view.show_errors({"max_change_limit": "Count change up to must be between 0 and 1000 ₱."})
@@ -176,6 +182,16 @@ def fill_live_content(name, screen):
         from managers.session_manager import _generate_qr_bytes
         screen.show_issued(SimpleNamespace(value=7, display_code="K7QM-VTPH", qr_bytes=_generate_qr_bytes("V1:K7QMVTPH"),
                                            expires_at=datetime(2027, 1, 31)))
+    if name == "voucher_credit":
+        # Print credit bought with ₱100: ₱115 with the bonus, never expiring
+        from types import SimpleNamespace
+
+        from managers.session_manager import _generate_qr_bytes
+        from managers.voucher_manager import NEVER_EXPIRES
+        from screens.voucher.model import VoucherModel
+        screen.show_issued(SimpleNamespace(value=115, display_code="K7QM-VTPH",
+                                           qr_bytes=_generate_qr_bytes("V1:K7QMVTPH"), expires_at=NEVER_EXPIRES),
+                           reason=VoucherModel.PURCHASED, paid=100)
 
 
 def settle(app, seconds=1.5):
@@ -324,6 +340,31 @@ def build_screen(name):
     return screen
 
 
+def show_timer_chip(screen):
+    """Draw main_app's "Remaining Time" chip over a screen that has a Help button, where
+    main_app puts it (right-aligned, centred in the 72px header), as it shows on every screen with a
+    timeout. True when it covers the Help button."""
+    from PyQt5.QtCore import Qt
+    from PyQt5.QtWidgets import QLabel
+    from ui.theme import CHIP_HEIGHT, chip_qss
+    from ui.widgets import Header, add_chip_shadow
+    headers = [h for h in screen.findChildren(Header) if h.help_button is not None]
+    if not headers:
+        return False
+    chip = QLabel("Remaining Time: 60s", screen)
+    chip.setAlignment(Qt.AlignCenter)
+    chip.setStyleSheet(chip_qss("QLabel"))
+    chip.setMinimumHeight(CHIP_HEIGHT)
+    add_chip_shadow(chip)
+    chip.adjustSize()
+    chip.move(screen.width() - chip.width() - 28, (71 - chip.height()) // 2)  # as main_app does
+    chip.show()
+    chip.raise_()
+    help_rect = headers[0].help_button.rect()
+    help_rect.moveTopLeft(headers[0].help_button.mapTo(screen, help_rect.topLeft()))
+    return chip.geometry().intersects(help_rect)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("screens", nargs="*", metavar="screen",
@@ -360,9 +401,12 @@ def main():
         # Too wide matters as much as too tall: the window takes the largest minimum size of
         # any screen, so one line that can't wrap pushes every screen past both panel edges.
         needed_width = screen.minimumSizeHint().width()
+        overlap = show_timer_chip(screen)
         screen.grab().save(os.path.join(args.out, f"{name}.png"))
         screen.hide()
         overflow = f"  OVERFLOWS by {needed - height}px" if needed > height else ""
+        if overlap:
+            overflow += "  OVERLAP: the Remaining Time chip covers the Help button"
         if needed_width > width:
             overflow += f"  OVERFLOWS width by {needed_width - width}px"
         print(f"  {name:<18} needs {needed}px of {height}px{overflow}")

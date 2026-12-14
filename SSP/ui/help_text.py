@@ -41,6 +41,7 @@ HELP = {
         "Already uploaded by Wi-Fi or email? Open that screen and type your 6-digit code. "
         "It works for {pickup_window} after you upload.",
         "Have a voucher? You use it when you pay. Tap Check voucher balance to see what is left on it.",
+        "Tap Buy print credit to put in cash now and get a voucher with a bonus, to use on a later print.",
         "Tap How it works to see the whole way through.",
     )),
     "usb": HelpEntry("Using a USB flash drive", (

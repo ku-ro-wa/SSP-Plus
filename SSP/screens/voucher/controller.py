@@ -41,7 +41,7 @@ class VoucherController(QWidget):
     # --- Public API for the payment model ---
 
     def show_issued(self, voucher, reason=VoucherModel.CHANGE, on_continue=None, file_counts=None,
-                    sheet_counts=None):
+                    sheet_counts=None, paid=None):
         """`file_counts` is (printed, total) for PARTIAL_REFUND's wording, `sheet_counts`
         (printed or None, total) for CANCELLED's."""
         self._continuing = False
@@ -51,10 +51,12 @@ class VoucherController(QWidget):
             self.model.set_file_counts(*file_counts)
         if sheet_counts:
             self.model.set_sheet_counts(*sheet_counts)
+        if paid is not None:
+            self.model.set_paid(paid)
         self.view.render(self.model)
 
     def show_failure(self, amount, reason=VoucherModel.CHANGE, on_continue=None, file_counts=None,
-                     sheet_counts=None):
+                     sheet_counts=None):  # PURCHASED: `amount` is the cash put in
         self._continuing = False
         self._on_continue = on_continue
         self.model.set_failure(amount, reason)

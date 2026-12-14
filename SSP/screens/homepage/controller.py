@@ -46,6 +46,7 @@ class HomepageController(QWidget):
 
         self.view.voucher_balance_clicked.connect(self._check_voucher_balance)
         self.view.how_it_works_clicked.connect(lambda: self.main_app.open_how_it_works())
+        self.view.buy_credit_clicked.connect(lambda: self.main_app.show_screen('buy_credit'))
         self.view.admin_button_clicked.connect(self._go_to_admin)
 
     def _handle_method_selected(self, method_key):

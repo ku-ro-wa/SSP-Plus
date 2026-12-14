@@ -19,9 +19,9 @@ import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from PyQt5 import QtCore
-from PyQt5.QtWidgets import QApplication, QMainWindow, QStackedWidget, QInputDialog, QShortcut, QGraphicsDropShadowEffect
+from PyQt5.QtWidgets import QApplication, QMainWindow, QStackedWidget, QInputDialog, QShortcut
 from PyQt5.QtCore import QObject, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QKeySequence
+from PyQt5.QtGui import QKeySequence
 from screens.idle import IdleController
 from screens.payment.model import redirect_for_carried_credit
 from screens.usb import USBController
@@ -39,11 +39,13 @@ from screens.reports import ReportsController
 from screens.settings import SettingsController
 from screens.data_viewer import DataViewerController
 from screens.voucher import VoucherController
+from screens.buy_credit import BuyCreditController
 from screens.voucher_balance import VoucherBalanceController
 from screens.thank_you import ThankYouController
 from database.models import init_db
 from managers.printer_manager import PrinterManager
 from managers.hopper_manager import stop_all_hopper_motors
+from managers.change_hoppers import hoppers_fitted, switched_off
 from managers.db_threader import DatabaseThreadManager
 from managers.ink_analysis_threader import InkAnalysisThreadManager
 from managers.ink_supply import empty_cartridges, format_alerted, low_ink_alerts, low_ink_message, parse_alerted
@@ -76,8 +78,8 @@ from ui.tap_guard import ScreenChangeTapGuard
 from ui.help_overlay import HelpPopup
 from ui.help_text import HOW_IT_WORKS
 from ui.timeout_warning import TimeoutWarning
-from ui.widgets import Header
-from ui.theme import apply_theme, render_summary, COLORS
+from ui.widgets import Header, add_chip_shadow
+from ui.theme import apply_theme, render_summary, CHIP_HEIGHT, chip_qss
 
 
 # How often past-expiry intake Sessions are swept (issue #108). The pickup window
@@ -130,6 +132,7 @@ class PrintingSystemApp(QMainWindow):
         'voucher': 14,
         'settings': 15,
         'reports': 16,
+        'buy_credit': 17,
     }
 
     def __init__(self):
@@ -150,22 +153,9 @@ class PrintingSystemApp(QMainWindow):
         self.global_timer_label = QLabel("Remaining Time: 60s", self)
         self.global_timer_label.setAlignment(Qt.AlignCenter)
         # White chip with charcoal text and a soft shadow, sized to its text (see _place_timer_label).
-        self.global_timer_label.setStyleSheet(f"""
-            QLabel {{
-                background-color: {COLORS['bg']};
-                color: {COLORS['text']};
-                font-size: 18px;
-                font-weight: bold;
-                border: none;
-                border-radius: 8px;
-                padding: 6px 14px;
-            }}
-        """)
-        shadow = QGraphicsDropShadowEffect(self.global_timer_label)
-        shadow.setBlurRadius(8)
-        shadow.setOffset(0, 2)
-        shadow.setColor(QColor(0, 0, 0, 70))
-        self.global_timer_label.setGraphicsEffect(shadow)
+        self.global_timer_label.setStyleSheet(chip_qss("QLabel"))
+        self.global_timer_label.setMinimumHeight(CHIP_HEIGHT)  # the same height as the Help button beside it
+        add_chip_shadow(self.global_timer_label)
         self._place_timer_label()
         self.global_timer_label.hide()
 
@@ -245,6 +235,7 @@ class PrintingSystemApp(QMainWindow):
         self.voucher_screen = VoucherController(self)
         self.settings_screen = SettingsController(self)
         self.reports_screen = ReportsController(self)
+        self.buy_credit_screen = BuyCreditController(self)
 
         # Add all screens to stacked widget in order (see SCREEN_MAP)
         self.stacked_widget.addWidget(self.idle_screen)
@@ -270,6 +261,7 @@ class PrintingSystemApp(QMainWindow):
         self.stacked_widget.addWidget(self.voucher_screen)
         self.stacked_widget.addWidget(self.settings_screen)
         self.stacked_widget.addWidget(self.reports_screen)
+        self.stacked_widget.addWidget(self.buy_credit_screen)
 
         # "Check voucher balance" is a popup over whichever screen opened it, not a screen
         # (screens/voucher_balance); the Vouchers it checks are remembered for the session.
@@ -1097,7 +1089,8 @@ class PrintingSystemApp(QMainWindow):
         """Fit the chip to its text, right-aligned and vertically centred in the 72px header."""
         label = self.global_timer_label
         label.adjustSize()
-        label.move(self.width() - label.width() - 28, (72 - label.height()) // 2)
+        # 71, not 72: the header's 1px bottom border isn't part of the row the Help button is centred in
+        label.move(self.width() - label.width() - 28, (71 - label.height()) // 2)
 
     def cleanup(self):
         """
@@ -1252,9 +1245,13 @@ def main():
         # A payment a power cut or crash interrupted becomes an Interrupted Payment
         # for an operator to settle (ADR 0011). Motors first: a crashed run can
         # leave one running, and nothing would count its coins.
+        if not get_config().change_hoppers:
+            print("Change hoppers: none (CHANGE_HOPPERS=false), all change is given as a Voucher")
         stop_all_hopper_motors()
         recovery_db = DatabaseManager()
         try:
+            if hoppers_fitted() and switched_off(recovery_db):
+                print("Change hoppers: switched off in Kiosk Admin, all change is given as a Voucher")
             if startup_recovery(recovery_db, sim_mode=get_config().sim_mode):
                 _restart_notice_until = time.monotonic() + RESTART_NOTICE_SECONDS
         finally:

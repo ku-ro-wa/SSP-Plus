@@ -19,6 +19,7 @@ class HomepageScreenView(QWidget):
     method_card_clicked = pyqtSignal(str)  # method_key
     voucher_balance_clicked = pyqtSignal()
     how_it_works_clicked = pyqtSignal()
+    buy_credit_clicked = pyqtSignal()
     admin_button_clicked = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -106,19 +107,26 @@ class HomepageScreenView(QWidget):
         grid_wrapper.addStretch()
         fg_layout.addLayout(grid_wrapper)
 
-        # Not an upload method, so a plain button below the cards rather than a fifth card.
+        # Not upload methods, so plain buttons below the cards rather than more cards.
         self.voucher_balance_button = SecondaryButton("Check voucher balance")
         self.voucher_balance_button.setMinimumHeight(44)
         self.voucher_balance_button.clicked.connect(self.voucher_balance_clicked.emit)
-        # Beside it: the whole flow in a few lines, only when the customer asks (never automatic)
+        self.buy_credit_button = SecondaryButton("Buy print credit")
+        self.buy_credit_button.setMinimumHeight(44)
+        self.buy_credit_button.clicked.connect(self.buy_credit_clicked.emit)
+        # The whole flow in a few lines, only when the customer asks (never automatic)
         self.how_it_works_button = SecondaryButton("How it works")
         self.how_it_works_button.setMinimumHeight(44)
         self.how_it_works_button.clicked.connect(self.how_it_works_clicked.emit)
+        # One row, three buttons of the same size (the widest one's), so none looks like the main one
+        row_buttons = (self.how_it_works_button, self.buy_credit_button, self.voucher_balance_button)
+        button_width = max(button.sizeHint().width() for button in row_buttons)
         voucher_row = QHBoxLayout()
-        voucher_row.setSpacing(12)
+        voucher_row.setSpacing(16)
         voucher_row.addStretch()
-        voucher_row.addWidget(self.how_it_works_button)
-        voucher_row.addWidget(self.voucher_balance_button)
+        for button in row_buttons:
+            button.setFixedWidth(button_width)
+            voucher_row.addWidget(button)
         voucher_row.addStretch()
         fg_layout.addSpacing(12)
         fg_layout.addLayout(voucher_row)

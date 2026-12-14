@@ -165,6 +165,8 @@ class ReportsScreenView(QWidget):
         for row, (key, label) in enumerate((("change_dispensed", "Change dispensed"),
                                             ("voucher_issued", "Voucher value issued"),
                                             ("voucher_applied", "Vouchers Applied"),
+                                            ("credit_sold", "Print credit sold"),
+                                            ("credit_bonus", "Print credit bonus given"),
                                             ("liability", "Outstanding Voucher liability"),
                                             ("interrupted_owed", "Owed on interrupted payments"))):
             vouchers.addWidget(_text(label, colour="text_secondary"), row, 0)

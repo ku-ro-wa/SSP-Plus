@@ -442,3 +442,75 @@ class TestCustomerGuide:
         for name in STEPS:
             assert name in top
         assert f"{money.PESO}500" in top
+
+
+# ---- the header chips and the homepage's button row ------------------------------------
+
+
+class TestHeaderChips:
+    def test_help_is_a_white_chip_in_the_timer_pills_style(self, qapp):
+        from ui.theme import COLORS, chip_qss
+        button = Header(help_key='payment').help_button
+        style = " ".join(button.styleSheet().split())
+        chip = " ".join(chip_qss("QPushButton#HelpButton").split())
+        assert chip in style
+        for part in (f"background-color: {COLORS['bg']}", f"color: {COLORS['text']}", "font-size: 18px",
+                     "font-weight: bold", "border: none", "border-radius: 8px", "padding: 6px 14px"):
+            assert part in style
+        assert "?" in button.text() and "Help" in button.text()
+        assert button.graphicsEffect().blurRadius() == 8
+
+    def test_help_and_the_timer_chip_are_the_same_height_and_a_44px_target(self, qapp):
+        from ui.theme import CHIP_HEIGHT
+        header = Header(step=3, help_key='payment')
+        assert header.help_button.height() >= 44
+        assert header.help_button.height() == CHIP_HEIGHT
+
+    def test_the_timer_chip_never_covers_help(self, qapp):
+        from ui.theme import CHIP_HEIGHT, chip_qss
+        from ui.widgets import TIMER_CHIP_RESERVE, add_chip_shadow
+        header = Header(step=3, help_key='payment')
+        header.resize(1422, 72)
+        header.show()
+        qapp.processEvents()
+        chip = QLabel("Remaining Time: 60s", header)
+        chip.setStyleSheet(chip_qss("QLabel"))
+        chip.setMinimumHeight(CHIP_HEIGHT)
+        add_chip_shadow(chip)
+        chip.adjustSize()
+        chip.move(header.width() - chip.width() - 28, (71 - chip.height()) // 2)
+        assert not chip.geometry().intersects(header.help_button.geometry())
+        assert chip.height() == header.help_button.height()
+        assert chip.y() == header.help_button.y()           # level, so they read as a pair
+        assert chip.width() + 28 <= TIMER_CHIP_RESERVE
+        header.close()
+
+
+class TestHomepageButtonRow:
+    def test_three_buttons_in_one_row_of_one_size_that_do_not_overlap(self, qapp):
+        from screens.homepage.view import HomepageScreenView
+        view = HomepageScreenView()
+        view.resize(1422, 800)
+        view.show()
+        qapp.processEvents()
+        buttons = [view.how_it_works_button, view.buy_credit_button, view.voucher_balance_button]
+        assert [b.text() for b in buttons] == ["How it works", "Buy print credit", "Check voucher balance"]
+        assert len({b.width() for b in buttons}) == 1 and len({b.height() for b in buttons}) == 1
+        assert len({b.mapTo(view, b.rect().topLeft()).y() for b in buttons}) == 1     # one row
+        rects = [b.geometry() for b in buttons]
+        for left, right in zip(rects, rects[1:]):
+            assert left.right() < right.left()
+        assert all(b.isVisible() and b.height() >= 44 for b in buttons)
+        assert all(0 <= b.mapTo(view, b.rect().topLeft()).x() and
+                   b.mapTo(view, b.rect().bottomRight()).x() <= view.width() for b in buttons)
+        view.close()
+
+    def test_how_it_works_and_buy_credit_each_do_their_own_thing(self, qapp):
+        from screens.homepage.view import HomepageScreenView
+        view = HomepageScreenView()
+        seen = []
+        view.how_it_works_clicked.connect(lambda: seen.append('how'))
+        view.buy_credit_clicked.connect(lambda: seen.append('buy'))
+        view.how_it_works_button.click()
+        view.buy_credit_button.click()
+        assert seen == ['how', 'buy']

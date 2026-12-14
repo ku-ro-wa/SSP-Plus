@@ -18,8 +18,8 @@ from ui.flow import STEPS
 from ui.icons import icon, icon_path, svg_widget
 from ui.qr import qr_pixmap
 from ui.theme import (
-    CARD_QSS, COLORS, DANGER_BUTTON_QSS, FONT, HEADER_QSS, PRIMARY_BUTTON_QSS, RADIUS,
-    SECONDARY_BUTTON_QSS, status_banner_qss,
+    CARD_QSS, CHIP_HEIGHT, COLORS, DANGER_BUTTON_QSS, FONT, HEADER_QSS, PRIMARY_BUTTON_QSS, RADIUS,
+    SECONDARY_BUTTON_QSS, chip_qss, status_banner_qss,
 )
 
 
@@ -92,21 +92,30 @@ class StepBar(QWidget):
         return self.labels[self.current - 1].text()
 
 
+def add_chip_shadow(widget):
+    """The soft shadow a header chip carries (the "Remaining Time" pill and Help)."""
+    shadow = QGraphicsDropShadowEffect(widget)
+    shadow.setBlurRadius(8)
+    shadow.setOffset(0, 2)
+    shadow.setColor(QColor(0, 0, 0, 70))
+    widget.setGraphicsEffect(shadow)
+
+
 class HelpButton(QPushButton):
-    """The header's "Help" button: white outline on the green header."""
+    """The header's "? Help" button: the same white chip as the "Remaining Time" pill
+    (ui/theme.py chip_qss, same height and shadow), so the two read as a pair on the green header."""
 
     def __init__(self, parent=None):
-        super().__init__("Help", parent)
+        super().__init__("?  Help", parent)
         self.setObjectName("HelpButton")
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
-        self.setFixedSize(110, 48)
+        self.setFixedHeight(CHIP_HEIGHT)
+        self.setMinimumWidth(110)
         self.setStyleSheet(
-            f"QPushButton#HelpButton {{ background-color: transparent; color: {COLORS['bg']}; "
-            f"border: 2px solid {COLORS['bg']}; border-radius: {RADIUS['md']}px; "
-            f"font-size: {FONT['size_md']}px; font-weight: 700; }}"
-            f"QPushButton#HelpButton:pressed {{ background-color: {COLORS['primary_pressed']}; }}"
-        )
+            chip_qss("QPushButton#HelpButton")
+            + f"QPushButton#HelpButton:pressed {{ background-color: {COLORS['bg_subtle']}; }}")
+        add_chip_shadow(self)
 
 
 class Header(QFrame):

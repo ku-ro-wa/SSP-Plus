@@ -63,6 +63,7 @@ A 6-digit code works for 12 hours after you upload. After several wrong codes, t
 
 - If the kiosk cannot give all your change in coins, or a print fails, you get a **voucher**. The screen shows a code. Write it down or take a photo of it.
 - A voucher works on a later print for 30 days. Tap **Use a voucher** on the payment screen and type the code.
+- **Buy print credit** (first screen): put in any amount of cash and get one voucher worth that cash plus a bonus. It does not expire.
 - To see what is left on a voucher, tap **Check voucher balance** on the first screen or the options screen.
 
 ### Print (step 4)
