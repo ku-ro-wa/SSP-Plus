@@ -1,6 +1,8 @@
 from PyQt5.QtWidgets import QWidget, QGridLayout
 from PyQt5.QtCore import pyqtSignal
 from .model import PaymentModel
+from managers.change_hoppers import hoppers_in_use
+from managers.denominations import accepted_money_text
 from managers.timeout_manager import TimeoutPolicy
 from managers.voucher_manager import CODE_ALPHABET
 from .view import PaymentScreenView
@@ -92,6 +94,7 @@ class PaymentController(QWidget):
         print(f"DEBUG: View type: {type(self.view)}")
 
         self.view.reset_voucher_entry()
+        self.view.money_label.setText(accepted_money_text(hoppers_in_use(self.model.db_manager)))
         print("DEBUG: About to call model.on_enter()")
         try:
             self.model.on_enter()

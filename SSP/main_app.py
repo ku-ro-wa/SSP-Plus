@@ -39,11 +39,13 @@ from screens.reports import ReportsController
 from screens.settings import SettingsController
 from screens.data_viewer import DataViewerController
 from screens.voucher import VoucherController
+from screens.buy_credit import BuyCreditController
 from screens.voucher_balance import VoucherBalanceController
 from screens.thank_you import ThankYouController
 from database.models import init_db
 from managers.printer_manager import PrinterManager
 from managers.hopper_manager import stop_all_hopper_motors
+from managers.change_hoppers import hoppers_fitted, switched_off
 from managers.db_threader import DatabaseThreadManager
 from managers.ink_analysis_threader import InkAnalysisThreadManager
 from managers.ink_supply import empty_cartridges, format_alerted, low_ink_alerts, low_ink_message, parse_alerted
@@ -127,6 +129,7 @@ class PrintingSystemApp(QMainWindow):
         'voucher': 14,
         'settings': 15,
         'reports': 16,
+        'buy_credit': 17,
     }
 
     def __init__(self):
@@ -242,6 +245,7 @@ class PrintingSystemApp(QMainWindow):
         self.voucher_screen = VoucherController(self)
         self.settings_screen = SettingsController(self)
         self.reports_screen = ReportsController(self)
+        self.buy_credit_screen = BuyCreditController(self)
 
         # Add all screens to stacked widget in order (see SCREEN_MAP)
         self.stacked_widget.addWidget(self.idle_screen)
@@ -267,6 +271,7 @@ class PrintingSystemApp(QMainWindow):
         self.stacked_widget.addWidget(self.voucher_screen)
         self.stacked_widget.addWidget(self.settings_screen)
         self.stacked_widget.addWidget(self.reports_screen)
+        self.stacked_widget.addWidget(self.buy_credit_screen)
 
         # "Check voucher balance" is a popup over whichever screen opened it, not a screen
         # (screens/voucher_balance); the Vouchers it checks are remembered for the session.
@@ -1219,9 +1224,13 @@ def main():
         # A payment a power cut or crash interrupted becomes an Interrupted Payment
         # for an operator to settle (ADR 0011). Motors first: a crashed run can
         # leave one running, and nothing would count its coins.
+        if not get_config().change_hoppers:
+            print("Change hoppers: none (CHANGE_HOPPERS=false), all change is given as a Voucher")
         stop_all_hopper_motors()
         recovery_db = DatabaseManager()
         try:
+            if hoppers_fitted() and switched_off(recovery_db):
+                print("Change hoppers: switched off in Kiosk Admin, all change is given as a Voucher")
             if startup_recovery(recovery_db, sim_mode=get_config().sim_mode):
                 _restart_notice_until = time.monotonic() + RESTART_NOTICE_SECONDS
         finally:

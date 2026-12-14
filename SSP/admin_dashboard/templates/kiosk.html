@@ -24,7 +24,7 @@
         <thead><tr><th>Interrupted</th><th>During</th><th class="numeric">Cash in</th><th class="numeric">Vouchers</th><th class="numeric">Change out</th><th class="numeric">Owed</th><th>Pages printed</th><th>Ref</th>{% if can_edit %}<th></th>{% endif %}</tr></thead>
         <tbody>
         {% for p in o.owed %}
-            <tr><td>{{ p.interrupted_at }}</td><td>{{ 'printing' if p.stage == 'printing' else 'payment' }}</td><td class="numeric">₱{{ "%g"|format(p.cash_received) }}</td><td class="numeric">₱{{ "%g"|format(p.voucher_applied) }}</td><td class="numeric">₱{{ "%g"|format(p.change_dispensed) }}</td><td class="numeric">₱{{ p.amount_owed }}</td><td>{{ p.printed or '' }}</td><td>{{ p.payment_ref[:8] }}</td>{% if can_edit %}<td><button type="button" class="btn" data-owed-cash="{{ p.id }}">Refunded in cash</button></td>{% endif %}</tr>
+            <tr><td>{{ p.interrupted_at }}</td><td>{{ 'printing' if p.stage == 'printing' else 'payment' }}</td><td class="numeric">₱{{ "%g"|format(p.cash_received) }}</td><td class="numeric">₱{{ "%g"|format(p.voucher_applied) }}</td><td class="numeric">₱{{ "%g"|format(p.change_dispensed) }}</td><td class="numeric">₱{{ p.amount_owed }}</td><td>{{ p.printed or '' }}</td><td>{{ p.payment_ref[:8] }}</td>{% if can_edit %}<td>{% if p.cash_allowed %}<button type="button" class="btn" data-owed-cash="{{ p.id }}">Refunded in cash</button>{% else %}Voucher only, at the kiosk{% endif %}</td>{% endif %}</tr>
         {% endfor %}
         </tbody>
     </table></div>
@@ -48,11 +48,17 @@
     </div>
 </section>
 
+{% if o.change_hoppers %}
 <section id="coins">
     <h2>Coins</h2>
     <div class="grid">
         <div class="card">₱1 hopper<div class="big {{ o.coins.peso_1_band }}" id="coins-1">{{ o.coins.peso_1 }}</div></div>
         <div class="card">₱5 hopper<div class="big {{ o.coins.peso_5_band }}" id="coins-5">{{ o.coins.peso_5 }}</div></div>
+    </div>
+    <div class="card spaced" id="hoppers-state">
+        {% if o.hoppers_switched_off %}Hoppers switched off: all change is given as a Voucher.{% else %}Change is paid out in coins.{% endif %}
+        {% if can_edit %}<button type="button" class="btn" data-hoppers-off="{{ 'false' if o.hoppers_switched_off else 'true' }}">{{ 'Switch hoppers on' if o.hoppers_switched_off else 'Switch hoppers off' }}</button>{% endif %}
+        <div class="msg muted" data-msg="hoppers"></div>
     </div>
     {% if can_edit %}
     <div class="card spaced">
@@ -66,6 +72,7 @@
     </div>
     {% endif %}
 </section>
+{% endif %}
 
 <section id="ink">
     <h2>Ink</h2>
@@ -102,8 +109,9 @@
 <section id="collect-cash">
     <h2>Collect cash</h2>
     <div class="card">
-        <div class="muted">Records what is in the machine now as a collection, then sets every count to 0. With the coins at 0 the kiosk gives no change until you enter the hopper counts after refilling.</div>
-        <div class="spaced-lg"><button type="button" class="btn" id="collect-cash-button">Collect cash…</button></div>
+        {% set hopper_note = "Coin counts are what is in the machine now, including the hoppers' stock. With the coins at 0 the kiosk gives no change until you enter the hopper counts after refilling." if o.change_hoppers else "" %}
+        <div class="muted">Records what is in the machine now as a collection, then sets every count to 0. {{ hopper_note }}</div>
+        <div class="spaced-lg"><button type="button" class="btn" id="collect-cash-button" data-hopper-note="{{ hopper_note }}">Collect cash…</button></div>
         <div class="msg muted" data-msg="collect"></div>
     </div>
 </section>

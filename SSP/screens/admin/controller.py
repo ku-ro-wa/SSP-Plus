@@ -3,6 +3,7 @@
 from PyQt5.QtWidgets import QWidget, QGridLayout
 
 from config import get_config
+from managers.change_hoppers import set_switched_off, switched_off
 from managers.inventory_edits import TOUCHSCREEN
 from managers.payment_recovery import check_printer_counts, owed_payments, settle_in_cash, settle_with_voucher
 from managers.printer_status import read_printer_status
@@ -58,6 +59,7 @@ class AdminController(QWidget):
         self.view.reset_coins_clicked.connect(self.model.reset_coin_counts)
         self.view.empty_coins_clicked.connect(self.model.empty_coin_counts)
         self.view.collect_cash_clicked.connect(self._collect_cash)
+        self.view.hoppers_toggle_clicked.connect(self._toggle_hoppers)
         self.view.owed_payments_clicked.connect(self._review_owed_payments)
         self.view.update_cmyk_clicked.connect(self.model.update_cmyk_levels)
         self.view.reset_cmyk_clicked.connect(self.model.reset_cmyk_levels)
@@ -83,6 +85,15 @@ class AdminController(QWidget):
         self._guide_dialog = GuideDialog(self)
         self._guide_dialog.finished.connect(lambda *_: setattr(self, '_guide_dialog', None))
         self._guide_dialog.open()
+
+    def _toggle_hoppers(self):
+        """Switch the hoppers off (after a confirmation) or straight back on."""
+        db = self.model.db_manager
+        off = not switched_off(db)
+        if off and not self.view.confirm_switch_hoppers_off():
+            return
+        set_switched_off(db, off, **TOUCHSCREEN)
+        self.view.update_hoppers_state(off)
 
     def _refresh_owed_payments(self):
         # A payment cut off mid-print owes less once the printer's page count is known (#182)
@@ -148,6 +159,7 @@ class AdminController(QWidget):
         check_printer_counts(self.model.db_manager)
         self.model.load_paper_count()
         self.model.load_coin_counts()
+        self.view.update_hoppers_state(switched_off(self.model.db_manager))
         self.model.load_cmyk_levels()
         self.view.update_qr_reader_status(self.main_app.qr_reader_status_text())
         self.view.update_printer_status(*read_printer_status())

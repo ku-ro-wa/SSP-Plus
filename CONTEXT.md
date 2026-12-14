@@ -156,8 +156,14 @@ abandoned payment, not a print.
 **Voucher**:
 Kiosk-issued store credit for money the kiosk took but couldn't give back: a **Shortfall**
 (never the full change amount; whatever coins the hoppers can give are still given), or
-**Carried Credit** from an abandoned payment.
+**Carried Credit** from an abandoned payment. Also **Print credit** a customer bought.
 _Avoid_: credit note, IOU, change ticket, balance.
+
+**Print credit**:
+A Voucher a customer buys on purpose ("Buy print credit" on the homepage): everything they
+put in plus a bonus by amount (10% from ₱50, 15% from ₱100, 20% from ₱500). Never expires.
+Bought with cash only, and not revenue until it is Applied. See ADR 0014.
+_Avoid_: top-up, load, wallet, subscription.
 
 **Carried Credit**:
 Cash a customer put in for a payment they haven't completed, kept while they adjust their
@@ -178,7 +184,8 @@ the coins that came out, or, if it had already settled, the price of the sheets 
 printer didn't put out (by its own page count, issue #182; else the last count seen while
 printing, else the unprinted files' cost). Never
 paid out by itself: an operator issues a Voucher for it in Kiosk Admin, with the customer
-present, or records a cash refund. See ADR 0011.
+present, or records a cash refund, which can't be more than the cash that stayed in the
+kiosk (Vouchers that paid part of it go back as a Voucher, ADR 0014). See ADR 0011.
 _Avoid_: lost payment, crashed transaction, pending refund.
 
 **Voucher code**:

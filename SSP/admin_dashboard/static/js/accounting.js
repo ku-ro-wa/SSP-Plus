@@ -31,6 +31,8 @@ function renderVouchers(vouchers) {
     document.getElementById("change-dispensed").textContent = peso(vouchers.change_dispensed);
     document.getElementById("voucher-issued").textContent = peso(vouchers.voucher_issued);
     document.getElementById("voucher-applied").textContent = peso(vouchers.voucher_applied);
+    document.getElementById("credit-sold").textContent = peso(vouchers.credit_sold);
+    document.getElementById("credit-bonus").textContent = peso(vouchers.credit_bonus);
     document.getElementById("voucher-liability").textContent = peso(vouchers.liability);
     document.getElementById("interrupted-owed").textContent = peso(vouchers.interrupted_owed);
 }

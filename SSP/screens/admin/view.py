@@ -8,7 +8,7 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QDoubleValidator
 
 from config import get_config
-from managers.payment_recovery import printed_summary
+from managers.payment_recovery import cash_refund_allowed, printed_summary
 from managers.supply_levels import (
     COIN_CRIT, COIN_WARN, INK_CRIT, INK_WARN, PAPER_CRIT, PAPER_WARN,
 )
@@ -50,6 +50,7 @@ class AdminScreenView(QWidget):
     update_coin_5_clicked = pyqtSignal(str)
     reset_coins_clicked = pyqtSignal()
     empty_coins_clicked = pyqtSignal()  # SIM_MODE only
+    hoppers_toggle_clicked = pyqtSignal()
     collect_cash_clicked = pyqtSignal()
     owed_payments_clicked = pyqtSignal()
     update_cmyk_clicked = pyqtSignal(float, float, float, float)
@@ -171,48 +172,62 @@ class AdminScreenView(QWidget):
         return group
 
     def _create_coin_management_group(self):
-        group = QGroupBox("Coin Inventory")
+        # Without change hoppers there are no hopper counts to keep: only Collect cash.
+        hoppers = get_config().change_hoppers
+        group = QGroupBox("Coin Inventory" if hoppers else "Cash")
         group.setStyleSheet(GROUPBOX_QSS)
         layout = QVBoxLayout(group)
         layout.setSpacing(10)
 
-        p1_row = QHBoxLayout()
-        p1_row.setSpacing(10)
-        p1_row.addWidget(self._section_label("₱1 Coins"))
-        p1_row.addWidget(self._stepper("−", self.coin_1_decreased.emit))
         self.coin_1_label = self._count_label()
-        p1_row.addWidget(self.coin_1_label)
-        p1_row.addWidget(self._stepper("+", self.coin_1_increased.emit))
-        p1_row.addStretch()
-        layout.addLayout(p1_row)
-
-        p5_row = QHBoxLayout()
-        p5_row.setSpacing(10)
-        p5_row.addWidget(self._section_label("₱5 Coins"))
-        p5_row.addWidget(self._stepper("−", self.coin_5_decreased.emit))
         self.coin_5_label = self._count_label()
-        p5_row.addWidget(self.coin_5_label)
-        p5_row.addWidget(self._stepper("+", self.coin_5_increased.emit))
-        p5_row.addStretch()
+        cash_row = QHBoxLayout()
+        cash_row.setSpacing(10)
+        if hoppers:
+            p1_row = QHBoxLayout()
+            p1_row.setSpacing(10)
+            p1_row.addWidget(self._section_label("₱1 Coins"))
+            p1_row.addWidget(self._stepper("−", self.coin_1_decreased.emit))
+            p1_row.addWidget(self.coin_1_label)
+            p1_row.addWidget(self._stepper("+", self.coin_1_increased.emit))
+            p1_row.addStretch()
+            # Switching the hoppers off makes all change a Voucher (managers/change_hoppers.py)
+            self.hoppers_state_label = self._section_label("")
+            p1_row.addWidget(self.hoppers_state_label)
+            self.hoppers_toggle_button = SecondaryButton("")
+            self.hoppers_toggle_button.setMinimumHeight(44)
+            self.hoppers_toggle_button.clicked.connect(self.hoppers_toggle_clicked.emit)
+            p1_row.addWidget(self.hoppers_toggle_button)
+            self.update_hoppers_state(False)
+            layout.addLayout(p1_row)
 
-        reset_coins_btn = PrimaryButton("Refill All")
-        reset_coins_btn.setMinimumHeight(44)
-        reset_coins_btn.clicked.connect(self.reset_coins_clicked.emit)
-        p5_row.addWidget(reset_coins_btn)
+            cash_row.addWidget(self._section_label("₱5 Coins"))
+            cash_row.addWidget(self._stepper("−", self.coin_5_decreased.emit))
+            cash_row.addWidget(self.coin_5_label)
+            cash_row.addWidget(self._stepper("+", self.coin_5_increased.emit))
+            cash_row.addStretch()
+
+            reset_coins_btn = PrimaryButton("Refill All")
+            reset_coins_btn.setMinimumHeight(44)
+            reset_coins_btn.clicked.connect(self.reset_coins_clicked.emit)
+            cash_row.addWidget(reset_coins_btn)
+        else:
+            cash_row.addWidget(self._section_label("Change is given as a Voucher (no change hoppers)"))
+            cash_row.addStretch()
         # Same row as Refill All: the screen has no height to spare (issue #110).
         collect_cash_btn = SecondaryButton("Collect cash")
         collect_cash_btn.setMinimumHeight(44)
         collect_cash_btn.clicked.connect(self.collect_cash_clicked.emit)
-        p5_row.addWidget(collect_cash_btn)
+        cash_row.addWidget(collect_cash_btn)
         # SIM_MODE only: empty hoppers make any change a Shortfall, so a sim
         # payment shows the Voucher screen. Hidden on the kiosk, where a stray
         # tap would turn every customer's change into a Voucher.
-        if self._sim_mode:
+        if self._sim_mode and hoppers:
             empty_coins_btn = SecondaryButton("Empty All (SIM)")
             empty_coins_btn.setMinimumHeight(44)
             empty_coins_btn.clicked.connect(self.empty_coins_clicked.emit)
-            p5_row.addWidget(empty_coins_btn)
-        layout.addLayout(p5_row)
+            cash_row.addWidget(empty_coins_btn)
+        layout.addLayout(cash_row)
         return group
 
     def _cmyk_field(self, label_text):
@@ -418,15 +433,35 @@ class AdminScreenView(QWidget):
         )
         box = MessageDialog(self, "Owed payment", text)
         box.add_button("Not now", cancel=True)
-        cash_button = box.add_button("Refunded in cash")
-        voucher_button = box.add_button("Issue voucher", primary=True) if vouchers_enabled else None
+        # Vouchers paid part of it: only a Voucher may give that part back (ADR 0014)
+        cash_ok = cash_refund_allowed(row)
+        cash_button = box.add_button("Refunded in cash") if cash_ok else None
+        voucher_button = (box.add_button("Issue voucher", primary=True)
+                          if vouchers_enabled or not cash_ok else None)
         box.exec_()
         clicked = box.clicked_button()
         if voucher_button is not None and clicked is voucher_button:
             return 'voucher'
-        if clicked is cash_button:
+        if cash_button is not None and clicked is cash_button:
             return 'cash'
         return None
+
+    def update_hoppers_state(self, switched_off: bool):
+        if not hasattr(self, 'hoppers_toggle_button'):
+            return  # no hoppers fitted: nothing to switch
+        self.hoppers_state_label.setText("Change: Vouchers only (hoppers off)" if switched_off
+                                         else "Change: coins")
+        self.hoppers_toggle_button.setText("Switch hoppers on" if switched_off else "Switch hoppers off")
+
+    def confirm_switch_hoppers_off(self) -> bool:
+        box = MessageDialog(
+            self, "Switch hoppers off",
+            "Switch the change hoppers off?\n\nNo coins will be paid out: all change will be "
+            "given as a Voucher until you switch them back on here.")
+        box.add_button("Cancel", cancel=True)
+        off_button = box.add_button("Switch off", primary=True)
+        box.exec_()
+        return box.clicked_button() is off_button
 
     def confirm_collect_cash(self, items, total) -> bool:
         """The collection confirmation: every denomination with its count, the
@@ -438,10 +473,10 @@ class AdminScreenView(QWidget):
         text = (
             "Record these counts and set every count to 0?\n\n"
             + "\n".join(lines)
-            + f"\n\nTotal: ₱{total:,.2f}\n\n"
-            "Coin counts are what is in the machine now, including the hoppers' stock. "
-            "With the coins at 0 the kiosk gives no change until you enter the hopper "
-            "counts after refilling."
+            + f"\n\nTotal: ₱{total:,.2f}"
+            + ("\n\nCoin counts are what is in the machine now, including the hoppers' stock. "
+               "With the coins at 0 the kiosk gives no change until you enter the hopper "
+               "counts after refilling." if get_config().change_hoppers else "")
         )
         box = MessageDialog(self, "Collect cash", text)
         box.add_button("Cancel", cancel=True)
