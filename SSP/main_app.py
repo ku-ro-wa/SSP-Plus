@@ -75,7 +75,7 @@ from ui.scaling import apply_ui_scale, pin_render_environment
 from managers.timeout_manager import TimeoutManager
 from ui.activity_filter import ActivityFilter
 from ui.tap_guard import ScreenChangeTapGuard
-from ui.help_overlay import HelpPopup
+from ui.help_overlay import TIMEOUT_KEEPS_RUNNING_ON, HelpPopup
 from ui.help_text import HOW_IT_WORKS
 from ui.timeout_warning import TimeoutWarning
 from ui.widgets import Header, add_chip_shadow
@@ -472,7 +472,7 @@ class PrintingSystemApp(QMainWindow):
     def open_help(self, key):
         """The Help overlay for `key` (a ui/help_text.py key: a screen name), over the current screen."""
         self.help.open(key)
-        if key == 'payment':
+        if key in TIMEOUT_KEEPS_RUNNING_ON:
             # Its timeout keeps running behind Help: keep the countdown chip above the dimmed layer
             self.global_timer_label.raise_()
 
@@ -1047,7 +1047,7 @@ class PrintingSystemApp(QMainWindow):
         except Exception as e:
             print(f"⚠️ Could not read {screen_name}'s timeout policy: {e}")
             policy = None
-        # Help open: the screen can't time out behind it (payment excepted: cash is in play)
+        # Help open: the screen can't time out behind it (payment and buy_credit excepted: cash is in play)
         help_popup = getattr(self, 'help', None)
         if help_popup is not None:
             policy = help_popup.hold_timeout(screen_name, policy)

@@ -34,6 +34,8 @@ KIOSK_ADMIN_LABELS = {
     "Refill": "SSP/screens/admin/view.py",
     "Refill All": "SSP/screens/admin/view.py",
     "Collect cash": "SSP/screens/admin/view.py",
+    "Switch hoppers off": "SSP/screens/admin/view.py",
+    "Switch hoppers on": "SSP/screens/admin/view.py",
     "Owed payments": "SSP/screens/admin/view.py",
     "Reports": "SSP/screens/admin/view.py",
     "Settings": "SSP/screens/admin/view.py",

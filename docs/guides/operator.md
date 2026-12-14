@@ -39,6 +39,9 @@ The developer version is `docs/CHEATSHEET.md`.
    and + for the real counts.
 3. Change is given only up to these counts; anything else becomes a Voucher.
 4. Old-design ₱5 coins land in the cash box, not the hopper: keep them out of the ₱5 count.
+5. A hopper jammed or not paying out? Kiosk Admin → **Switch hoppers off** (or the same
+   button on the Dashboard's **Kiosk** page). No coins are paid out and all change becomes a
+   Voucher until you tap **Switch hoppers on**.
 
 ### Collect cash
 

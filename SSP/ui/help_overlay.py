@@ -8,7 +8,7 @@ it. Rules:
 
   - Any show_screen() closes it (main_app), so it can't be left open behind a navigation.
   - While it is open the screen's inactivity timeout can't expire, through the screen's own
-    TimeoutPolicy.busy (hold_timeout below), except on payment: cash is in play there, so its
+    TimeoutPolicy.busy (hold_timeout below), except on payment and buy_credit: cash is in play there, so its
     normal timeout and "Still there?" prompt carry on.
 """
 
@@ -25,7 +25,7 @@ from ui.theme import COLORS, FONT, RADIUS
 CARD_WIDTH = 720
 
 # The one screen whose timeout keeps running while Help is open.
-TIMEOUT_KEEPS_RUNNING_ON = ("payment",)
+TIMEOUT_KEEPS_RUNNING_ON = ("payment", "buy_credit")
 
 _CLOSE_QSS = f"""
 QPushButton {{

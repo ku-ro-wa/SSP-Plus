@@ -17,6 +17,7 @@ from typing import Tuple
 
 from config import get_config
 from managers import denominations as money
+from managers.print_credit import BONUS_TIERS
 from managers.print_items import MAX_FILES_PER_TRANSACTION
 from ui.flow import STEPS
 
@@ -110,6 +111,15 @@ HELP = {
         "Tap Back to Options and your cash is kept. If you walk away, cash you put in becomes a voucher.",
         "This screen has a time limit. The countdown keeps running while you read this.",
     )),
+    "buy_credit": HelpEntry("Buying print credit", (
+        "Coins: {coins}. Bills: {bills}. Not accepted: {not_accepted}.",
+        "Put in any amount, then tap Get my credit. No change is given: all of it becomes credit.",
+        "You get a bonus on top: {bonus_tiers}.",
+        "Your credit is a voucher. The next screen shows its code. Write it down or photograph it.",
+        "Use it at payment: tap Use a voucher and type the code. It never expires.",
+        "Back works only before you put money in.",
+        "This screen has a time limit. If it runs out, the money you put in is saved as credit.",
+    )),
     HOW_IT_WORKS: HelpEntry("How it works", (
         f"{STEPS[0]}: send a PDF by USB, Wi-Fi or email, or scan a paper document. Then tick your files.",
         f"{STEPS[1]}: pick Black and White or Color, and how many copies.",
@@ -163,6 +173,8 @@ def help_facts(db_manager=None) -> dict:
         "max_upload_mb": config.max_upload_size_mb,
         "email_max_mb": config.email_max_attachment_size_mb,
         "email_total_mb": config.email_max_total_attachment_mb,
+        "bonus_tiers": ", ".join(f"+{percent}% from {money.PESO}{floor}"
+                                 for floor, percent in sorted(BONUS_TIERS)),
     }
     if db_manager is None:
         from managers import settings_catalog as catalog
