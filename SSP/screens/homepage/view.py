@@ -18,6 +18,7 @@ class HomepageScreenView(QWidget):
 
     method_card_clicked = pyqtSignal(str)  # method_key
     voucher_balance_clicked = pyqtSignal()
+    buy_credit_clicked = pyqtSignal()
     admin_button_clicked = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -105,12 +106,17 @@ class HomepageScreenView(QWidget):
         grid_wrapper.addStretch()
         fg_layout.addLayout(grid_wrapper)
 
-        # Not an upload method, so a plain button below the cards rather than a fifth card.
+        # Not upload methods, so plain buttons below the cards rather than more cards.
         self.voucher_balance_button = SecondaryButton("Check voucher balance")
         self.voucher_balance_button.setMinimumHeight(44)
         self.voucher_balance_button.clicked.connect(self.voucher_balance_clicked.emit)
+        self.buy_credit_button = SecondaryButton("Buy print credit")
+        self.buy_credit_button.setMinimumHeight(44)
+        self.buy_credit_button.clicked.connect(self.buy_credit_clicked.emit)
         voucher_row = QHBoxLayout()
+        voucher_row.setSpacing(16)
         voucher_row.addStretch()
+        voucher_row.addWidget(self.buy_credit_button)
         voucher_row.addWidget(self.voucher_balance_button)
         voucher_row.addStretch()
         fg_layout.addSpacing(12)

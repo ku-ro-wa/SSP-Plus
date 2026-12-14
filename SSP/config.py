@@ -278,6 +278,13 @@ class Config:
                              f"(expected one of: {', '.join(KIOSK_MODEL_PINS)})")
         return model
 
+    @property
+    def change_hoppers(self) -> bool:
+        """Whether this kiosk has the ₱1/₱5 change hoppers (CHANGE_HOPPERS, default true).
+        Without them no coin is ever dispensed: all change becomes a Voucher."""
+        value = os.environ.get('CHANGE_HOPPERS', '').strip()
+        return not value or self.get('CHANGE_HOPPERS', bool)
+
     def _pin(self, key: str) -> int:
         """GPIO pin from .env if set, else from the kiosk model's pin set."""
         try:

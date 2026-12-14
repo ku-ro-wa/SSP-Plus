@@ -43,8 +43,10 @@ def hopper_configs():
 def stop_all_hopper_motors():
     """Switch both hopper motors off over a fresh pigpio connection. pigpiod keeps an
     output's level after the app exits, so a motor left on keeps running until the
-    hopper is empty or the power is cut. Safe to call any time; True if written."""
-    if not PIGPIO_AVAILABLE:
+    hopper is empty or the power is cut. Safe to call any time; True if written.
+    Without hoppers (CHANGE_HOPPERS=false) it leaves the pins alone: they may be wired to something else."""
+    from config import get_config
+    if not PIGPIO_AVAILABLE or not get_config().change_hoppers:
         return False
     pi = None
     try:

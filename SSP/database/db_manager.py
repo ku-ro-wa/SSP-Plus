@@ -897,9 +897,13 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
         A customer-cancelled print (`cancelled`, ADR 0013) counts like partly_printed.
         An `interrupted` payment (ADR 0011) counts like print_failed: its
         coins came out and its Vouchers were Applied, but it isn't revenue.
+        Bought print credit (`credit_purchase`, ADR 0014) counts in Voucher value
+        issued too, and on its own as credit sold (the cash) and credit bonus (the
+        rest of its Voucher value).
         Optionally scoped to timestamp >= `since`. Rows logged before #23 have
         a NULL change_dispensed and count as 0."""
-        empty = {"change_dispensed": 0, "voucher_issued": 0, "voucher_applied": 0}
+        empty = {"change_dispensed": 0, "voucher_issued": 0, "voucher_applied": 0,
+                 "credit_sold": 0, "credit_bonus": 0}
         if not self.conn:
             return empty
         try:
@@ -909,10 +913,13 @@ class DatabaseManager(VoucherDBMixin, CashCollectionDBMixin):
                 "'digital_failed', 'interrupted') THEN change_dispensed END), 0) AS change_dispensed, "
                 "COALESCE(SUM(voucher_issued), 0) AS voucher_issued, "
                 "COALESCE(SUM(CASE WHEN status IN ('completed', 'partly_printed', 'cancelled', 'print_failed', "
-                "'digital_failed', 'interrupted') THEN voucher_applied END), 0) AS voucher_applied "
+                "'digital_failed', 'interrupted') THEN voucher_applied END), 0) AS voucher_applied, "
+                "COALESCE(SUM(CASE WHEN status = 'credit_purchase' THEN amount_paid END), 0) AS credit_sold, "
+                "COALESCE(SUM(CASE WHEN status = 'credit_purchase' THEN voucher_issued - amount_paid END), 0) "
+                "AS credit_bonus "
                 "FROM transactions WHERE status IN "
                 "('completed', 'partly_printed', 'cancelled', 'print_failed', 'digital_failed', "
-                "'cancelled_partial_payment', 'interrupted')"
+                "'cancelled_partial_payment', 'interrupted', 'credit_purchase')"
             )
             params = []
             if since is not None:

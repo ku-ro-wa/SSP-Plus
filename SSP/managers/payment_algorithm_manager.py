@@ -2,6 +2,7 @@
 
 from typing import Dict, List, Tuple
 from database.db_manager import DatabaseManager
+from managers.change_hoppers import hoppers_in_use
 from managers.denominations import ACCEPTED
 
 DEFAULT_LOW_CHANGE_THRESHOLD = 20  # ₱, fallback if 'low_change_warning_threshold' is unset
@@ -42,7 +43,10 @@ class PaymentAlgorithmManager:
         return self._setting_number('max_change_limit', 50.0)
 
     def get_coin_inventory(self) -> Dict[int, int]:
-        """Get current coin inventory from database."""
+        """The coins the hoppers hold, from the database. Zero when the hoppers aren't
+        in use (not fitted, or switched off in Kiosk Admin): nothing can be paid out."""
+        if not hoppers_in_use(self.db_manager):
+            return {1: 0, 5: 0}
         try:
             inventory = self.db_manager.get_cash_inventory()
             coin_inventory = {}
@@ -70,7 +74,10 @@ class PaymentAlgorithmManager:
 
     def is_change_low(self) -> bool:
         """True when max dispensable change is below 'low_change_warning_threshold'
-        (read on every call, so a settings change applies without a restart)."""
+        (read on every call, so a settings change applies without a restart).
+        Never when the hoppers aren't in use: change is always a Voucher then, nothing to warn about."""
+        if not hoppers_in_use(self.db_manager):
+            return False
         threshold = self.db_manager.get_setting('low_change_warning_threshold', DEFAULT_LOW_CHANGE_THRESHOLD)
         try:
             threshold = float(threshold)

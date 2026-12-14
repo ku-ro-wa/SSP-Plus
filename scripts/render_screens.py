@@ -30,6 +30,7 @@ SCREENS = {
     "file_browser": "FileBrowserController",
     "print_options": "PrintOptionsController",
     "payment": "PaymentController",
+    "buy_credit": "BuyCreditController",
     "voucher": "VoucherController",
     "thank_you": "ThankYouController",
     "admin": "AdminController",
@@ -47,6 +48,7 @@ POPUPS = ("voucher_balance_popup",)
 VARIANTS = {
     "thank_you_printing": "thank_you",
     "payment_cash": "payment",
+    "voucher_credit": "voucher",
 }
 
 
@@ -145,6 +147,10 @@ def fill_live_content(name, screen):
         view.update_payment_status("\u20b120 bill received")
         view.update_amount_received(20)
         view.update_change_display(0, "Remaining: \u20b125.00")
+    if name == "buy_credit":
+        # A ₱100 bill and a ₱20 coin in: the bonus line and the next tier's hint
+        screen._show_amount(120)
+        screen.view.show_status("\u20b120 coin received")
     if name == "settings":
         screen.on_enter()
         screen.view.show_errors({"max_change_limit": "Count change up to must be between 0 and 1000 ₱."})
@@ -175,6 +181,16 @@ def fill_live_content(name, screen):
         from managers.session_manager import _generate_qr_bytes
         screen.show_issued(SimpleNamespace(value=7, display_code="K7QM-VTPH", qr_bytes=_generate_qr_bytes("V1:K7QMVTPH"),
                                            expires_at=datetime(2027, 1, 31)))
+    if name == "voucher_credit":
+        # Print credit bought with ₱100: ₱115 with the bonus, never expiring
+        from types import SimpleNamespace
+
+        from managers.session_manager import _generate_qr_bytes
+        from managers.voucher_manager import NEVER_EXPIRES
+        from screens.voucher.model import VoucherModel
+        screen.show_issued(SimpleNamespace(value=115, display_code="K7QM-VTPH",
+                                           qr_bytes=_generate_qr_bytes("V1:K7QMVTPH"), expires_at=NEVER_EXPIRES),
+                           reason=VoucherModel.PURCHASED, paid=100)
 
 
 def settle(app, seconds=1.5):

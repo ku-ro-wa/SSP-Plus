@@ -206,7 +206,8 @@ class TestAccounting:
         refund_partly_printed(db, "ref1", 1)
 
         totals = db.get_change_and_voucher_totals()
-        assert totals == {'change_dispensed': 7, 'voucher_issued': 2, 'voucher_applied': 1}
+        assert totals == {'change_dispensed': 7, 'voucher_issued': 2, 'voucher_applied': 1,
+                          'credit_sold': 0, 'credit_bonus': 0}
 
 
 class TestVoucherScreenCopy:

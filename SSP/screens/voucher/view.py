@@ -9,9 +9,11 @@ from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QPixmap
 
 from ui.theme import COLORS, FONT
+from ui.qr import qr_pixmap
 from ui.widgets import Header, PrimaryButton, StatusBanner
 
 QR_SIZE = 220
+EMAIL_QR_SIZE = 160
 
 
 class VoucherScreenView(QWidget):
@@ -68,6 +70,22 @@ class VoucherScreenView(QWidget):
             f"color: {COLORS['primary']}; font-size: 64px; font-weight: 800; letter-spacing: 8px;"
         )
         row.addWidget(self.code_label)
+
+        # A phone camera opens this as a new email holding the code (VoucherModel.mailto_payload)
+        self.email_qr = QWidget()
+        email_col = QVBoxLayout(self.email_qr)
+        email_col.setContentsMargins(0, 0, 0, 0)
+        email_col.setSpacing(4)
+        self.email_qr_label = QLabel("")
+        self.email_qr_label.setAlignment(Qt.AlignCenter)
+        self.email_qr_label.setFixedSize(EMAIL_QR_SIZE, EMAIL_QR_SIZE)
+        email_caption = QLabel("Scan to email it to yourself.\nPut your address in \"To\".")
+        email_caption.setAlignment(Qt.AlignCenter)
+        email_caption.setStyleSheet(
+            f"color: {COLORS['text_secondary']}; font-size: {FONT['size_sm']}px; font-weight: 600;")
+        email_col.addWidget(self.email_qr_label)
+        email_col.addWidget(email_caption)
+        row.addWidget(self.email_qr)
         row.addStretch()
 
         self.note_banner = StatusBanner()
@@ -100,6 +118,10 @@ class VoucherScreenView(QWidget):
         self.code_row.setVisible(model.has_code)
         self.code_label.setText(model.display_code if model.has_code else "")
         self._set_qr(model.qr_bytes if model.has_qr else None)
+        mailto = model.mailto_payload()
+        self.email_qr.setVisible(bool(mailto))
+        if mailto:
+            self.email_qr_label.setPixmap(qr_pixmap(mailto, size=EMAIL_QR_SIZE))
 
         if model.has_code:
             self.note_banner.show_message(model.footnote(), "warning")
@@ -120,6 +142,7 @@ class VoucherScreenView(QWidget):
         """Drop everything sensitive from the widgets."""
         self.code_label.setText("")
         self.qr_label.clear()
+        self.email_qr_label.clear()
         self.note_banner.show_message("", "info")
 
     def set_busy(self):

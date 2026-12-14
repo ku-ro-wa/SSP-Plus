@@ -15,8 +15,9 @@ from admin_dashboard.dependencies import get_db
 from admin_dashboard.kiosk_overview import build_overview
 from admin_dashboard.templating import templates
 from managers import inventory_edits as edits
+from managers.change_hoppers import hoppers_fitted, set_switched_off
 from managers.error_resolution import resolve_error
-from managers.payment_recovery import check_printer_counts, settle_in_cash
+from managers.payment_recovery import CashRefundRefused, check_printer_counts, settle_in_cash
 from managers.log_pages import (
     ERROR_COLUMNS, NUMERIC_COLUMNS, PAGE_SIZE, TRANSACTION_COLUMNS, page_count,
 )
@@ -118,6 +119,10 @@ def _refused(error):
     return JSONResponse({"error": str(error)}, status_code=422)
 
 
+def _no_hoppers():
+    return JSONResponse({"error": "This kiosk has no change hoppers (CHANGE_HOPPERS=false)."}, status_code=409)
+
+
 class PaperEdit(BaseModel):
     count: object
 
@@ -129,6 +134,10 @@ class CoinsEdit(BaseModel):
 
 class InkEdit(BaseModel):
     levels: Dict[str, object]
+
+
+class HoppersSwitch(BaseModel):
+    off: bool
 
 
 class CollectCash(BaseModel):
@@ -153,6 +162,8 @@ def refill_paper(request: Request, user: dict = Depends(require_write_role), db=
 
 @router.post("/kiosk/coins")
 def set_coins(body: CoinsEdit, request: Request, user: dict = Depends(require_write_role), db=Depends(get_db)):
+    if not hoppers_fitted():
+        return _no_hoppers()
     given = {1: body.peso_1, 5: body.peso_5}
     if all(v is None for v in given.values()):
         return _refused("Enter a count for at least one hopper.")
@@ -168,8 +179,20 @@ def set_coins(body: CoinsEdit, request: Request, user: dict = Depends(require_wr
 
 @router.post("/kiosk/coins/refill")
 def refill_coins(request: Request, user: dict = Depends(require_write_role), db=Depends(get_db)):
+    if not hoppers_fitted():
+        return _no_hoppers()
     done = edits.refill_coins(db, _who(request, user))
     return {"peso_1": done[1], "peso_5": done[5]}
+
+
+@router.post("/kiosk/hoppers")
+def switch_hoppers(body: HoppersSwitch, request: Request, user: dict = Depends(require_write_role),
+                   db=Depends(get_db)):
+    """Switch fitted hoppers off (all change becomes a Voucher) or back on."""
+    if not hoppers_fitted():
+        return _no_hoppers()
+    set_switched_off(db, body.off, **_who(request, user))
+    return {"switched_off": body.off}
 
 
 @router.post("/kiosk/ink")
@@ -207,7 +230,11 @@ def owed_refunded_in_cash(payment_id: int, request: Request, user: dict = Depend
     """An Interrupted Payment (ADR 0011) the attendant paid back by hand. The
     Voucher option is only on the touchscreen, so its code is shown once, to the
     customer standing there. 409 if it isn't owed (already settled, or no such one)."""
-    if not settle_in_cash(db, payment_id, _who(request, user)):
+    try:
+        settled = settle_in_cash(db, payment_id, _who(request, user))
+    except CashRefundRefused as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
+    if not settled:
         return JSONResponse({"error": "That payment isn't owed any more."}, status_code=409)
     return {"settled": True}
 

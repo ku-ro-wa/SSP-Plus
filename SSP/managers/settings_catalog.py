@@ -38,6 +38,11 @@ class Setting:
     surfaces: Tuple[str, ...] = (KIOSK, DASHBOARD)
     # For a setting whose unset value comes from the environment (.env), not a constant.
     default_source: Optional[Callable[[], int]] = None
+    # Only means anything on a kiosk with change hoppers (CHANGE_HOPPERS); hidden without them.
+    needs_hoppers: bool = False
+
+    def offered_on(self, surface: str) -> bool:
+        return surface in self.surfaces and (not self.needs_hoppers or get_config().change_hoppers)
 
     def current_default(self) -> int:
         """What applies while the setting is unset (`default` unless `default_source` says otherwise)."""
@@ -86,15 +91,15 @@ CATALOG: Tuple[Setting, ...] = (
             'How long an uploaded or scanned file can be picked up with its code.'),
     Setting('max_change_limit', 'Count change up to', '₱', 0, 1000, 50,
             'Change counted as available for the low-change warning and payment suggestions. '
-            'It does not limit the change given.'),
+            'It does not limit the change given.', needs_hoppers=True),
     Setting('min_coin_threshold_1', 'Warn when ₱1 coins fall to', 'coins', 0, 1000, 0,
             'Show a low-coin warning when the ₱1 hopper falls to this many coins. '
-            'Warning only: change still uses every coin the hopper holds.'),
+            'Warning only: change still uses every coin the hopper holds.', needs_hoppers=True),
     Setting('min_coin_threshold_5', 'Warn when ₱5 coins fall to', 'coins', 0, 1000, 0,
             'Show a low-coin warning when the ₱5 hopper falls to this many coins. '
-            'Warning only: change still uses every coin the hopper holds.'),
+            'Warning only: change still uses every coin the hopper holds.', needs_hoppers=True),
     Setting('low_change_warning_threshold', 'Low-change warning', '₱', 0, 1000, 20,
-            'Warn customers when the change available falls below this.'),
+            'Warn customers when the change available falls below this.', needs_hoppers=True),
     Setting('scan_digital_fee', 'Digital Copy fee', '₱', 0, 100, 5,
             'Flat fee for the digital copy (download or email) of a scan.',
             default_source=lambda: get_config().scan_digital_fee),
@@ -111,7 +116,7 @@ def get_setting_def(key: str) -> Setting:
 
 
 def settings_for(surface: str) -> Tuple[Setting, ...]:
-    return tuple(s for s in CATALOG if surface in s.surfaces)
+    return tuple(s for s in CATALOG if s.offered_on(surface))
 
 
 def get_value(db_manager, key: str) -> int:
@@ -129,7 +134,7 @@ def save_value(db_manager, key: str, raw, surface: Optional[str] = None) -> int:
     """Validate `raw` and store it. Raises SettingError (nothing is written) when
     the key is unknown, not offered on `surface`, or the value is out of range."""
     setting = get_setting_def(key)
-    if surface is not None and surface not in setting.surfaces:
+    if surface is not None and not setting.offered_on(surface):
         raise SettingError(f'{setting.label} cannot be edited here.')
     value = setting.validate(raw)
     db_manager.update_setting(key, value)
@@ -143,7 +148,7 @@ def validate_many(values: dict, surface: Optional[str] = None):
     for key, raw in values.items():
         try:
             setting = get_setting_def(key)
-            if surface is not None and surface not in setting.surfaces:
+            if surface is not None and not setting.offered_on(surface):
                 raise SettingError(f'{setting.label} cannot be edited here.')
             cleaned[key] = setting.validate(raw)
         except SettingError as e:

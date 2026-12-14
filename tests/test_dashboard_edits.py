@@ -62,6 +62,7 @@ EDITS = [
     ("/kiosk/ink", {"levels": {"cyan": 50, "magenta": 50, "yellow": 50, "black": 50}}),
     ("/kiosk/ink/refill", {}),
     ("/kiosk/collect-cash", {}),
+    ("/kiosk/hoppers", {"off": True}),
 ]
 
 
@@ -138,6 +139,27 @@ class TestCoins:
     def test_refused_edit_writes_neither_hopper(self, client, db, body):
         login(client, db)
         assert client.post("/kiosk/coins", json=body).status_code == 422
+        assert coins(db) in ({}, {1: 0, 5: 0}) and audit(db) == []
+
+    def test_switch_hoppers_off_and_on(self, client, db):
+        login(client, db)
+        assert "Change is paid out in coins." in client.get("/kiosk").text
+        assert client.post("/kiosk/hoppers", json={"off": True}).json() == {"switched_off": True}
+        assert db.get_setting("change_hoppers_off") == 1
+        html = client.get("/kiosk").text
+        assert "all change is given as a Voucher" in html and 'data-hoppers-off="false"' in html
+        client.post("/kiosk/hoppers", json={"off": False})
+        assert audit(db) == [("setting:change_hoppers_off", "0", "1"), ("setting:change_hoppers_off", "1", "0")]
+
+    def test_without_hoppers_the_coins_card_is_gone_and_edits_are_refused(self, client, db, monkeypatch):
+        monkeypatch.setenv("CHANGE_HOPPERS", "false")
+        login(client, db)
+        html = client.get("/kiosk").text
+        assert 'id="coins"' not in html and 'data-edit="coins"' not in html
+        assert "collect-cash-button" in html and "hoppers' stock" not in html
+        assert client.post("/kiosk/coins", json={"peso_1": 30}).status_code == 409
+        assert client.post("/kiosk/coins/refill").status_code == 409
+        assert client.post("/kiosk/hoppers", json={"off": False}).status_code == 409
         assert coins(db) in ({}, {1: 0, 5: 0}) and audit(db) == []
 
 
